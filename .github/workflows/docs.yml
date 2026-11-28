@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Copyright (c) 2026 Pawel Pajor
+
+# The documentation of every language, as one site: the main landing page
+# at the root, each language's documentation in <language>/.
+
+name: docs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true # the logos, in spec/logo
+      - name: Install Doxygen, and Graphviz for its graphs
+        run: sudo apt-get update && sudo apt-get install -y doxygen graphviz
+      - name: Build the site
+        run: cmake -P docs/build.cmake
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: build/site
+
+  pages:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: docs
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

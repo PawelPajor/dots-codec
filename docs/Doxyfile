@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Copyright (c) 2026 Pawel Pajor
+
+# The main landing page of the documentation, to build/site. Run from the
+# repository root by docs/build.cmake, which adds each language beside it.
+
+PROJECT_NAME           = dots-codec
+PROJECT_LOGO           = spec/logo/dots-pixels-dark.png
+OUTPUT_DIRECTORY       = build
+HTML_OUTPUT            = site
+INPUT                  = docs/index.md
+USE_MDFILE_AS_MAINPAGE = docs/index.md
+HTML_EXTRA_FILES       = spec/logo/dots-braille-dark.png \
+                         spec/logo/dots-braille-light.png
+GENERATE_LATEX         = NO
+# Nothing to graph: no need for dot (Graphviz).
+HAVE_DOT               = NO
+QUIET                  = YES
+WARN_AS_ERROR          = FAIL_ON_WARNINGS
