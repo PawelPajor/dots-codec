@@ -91,6 +91,21 @@ writes the documentation of `dots.hpp` to `build/html/index.html`. A
 documentation error, such as a `@param` naming no parameter, fails
 the build.
 
+## Examples
+
+One program per direction, in [`examples/`](examples/), built with
+the project:
+
+| Example                           | Does                                 |
+|-----------------------------------|--------------------------------------|
+| [`read.cpp`](examples/read.cpp)   | reads a stream and prints each frame |
+| [`write.cpp`](examples/write.cpp) | writes a stream of three frames      |
+
+```sh
+build/examples/example_write hi.dots  # write a stream
+build/examples/example_read hi.dots   # print its frames
+```
+
 ## Tests
 
 The tests use [Catch2](https://github.com/catchorg/Catch2) and
@@ -100,6 +115,7 @@ when it configures them; the library itself does not depend on them.
 ```sh
 ctest --test-dir build -R '^acceptance/' # one test per case of the validation suite
 ctest --test-dir build -R '^unit/'       # one test per test case of tests/test_dots.cpp
+ctest --test-dir build -R '^example/'    # the spec's examples, and the programs in examples/
 ```
 
 ---

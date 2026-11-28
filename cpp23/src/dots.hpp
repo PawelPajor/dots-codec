@@ -28,6 +28,19 @@
  *
  * A dots::decoder reads frames, one at a time, a dots::encoder writes
  * them, and a dots::composer applies them to the state of the grid.
+ *
+ * Examples:
+ *
+ * - @ref read.cpp reads a stream and prints each frame.
+ * - @ref write.cpp writes a stream of three frames.
+ */
+/**
+ * @example read.cpp
+ * Reads a stream and prints each frame.
+ */
+/**
+ * @example write.cpp
+ * Writes a stream of three frames.
  */
 
 #pragma once
