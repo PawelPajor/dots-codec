@@ -83,6 +83,9 @@ generated from them.
 
 ## Documentation
 
+The documentation of `dots.hpp`, from its Doxygen comments, is at
+<https://pawelpajor.github.io/dots-codec/cpp23/>, built from `main`.
+
 With [Doxygen](https://www.doxygen.nl) installed, `cmake --build build --target docs`
 writes the documentation of `dots.hpp` to `build/html/index.html`. A
 documentation error, such as a `@param` naming no parameter, fails

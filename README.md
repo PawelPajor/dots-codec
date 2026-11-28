@@ -31,12 +31,24 @@ without asking; see
 [GOVERNANCE.md](https://github.com/PawelPajor/dots-stream/blob/main/GOVERNANCE.md)
 in the specification.
 
+## Documentation
+
+The documentation of every port is at
+<https://pawelpajor.github.io/dots-codec/>, built from `main`. To build
+it, with [CMake](https://cmake.org) and [Doxygen](https://www.doxygen.nl),
+from the repository root:
+
+```sh
+cmake -P docs/build.cmake   # writes build/site/index.html
+```
+
 ## Repository layout
 
 ```
 spec/        the specification (dots-stream), pinned to a tag
 c99/         C99 port
 cpp23/       C++23 port
+docs/        the main page of the documentation, and its build
 fuzz/        differential fuzzing across ports
 ```
 
