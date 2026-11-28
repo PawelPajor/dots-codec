@@ -60,6 +60,8 @@ if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
   function(dots_test name)
     add_executable(${name} tests/${name}.cpp)
     target_link_libraries(${name} PRIVATE dots::cpp23)
+    # The parts, not the generated dots.hpp: the package test checks that.
+    target_include_directories(${name} BEFORE PRIVATE src)
     set_target_properties(${name} PROPERTIES CXX_EXTENSIONS OFF)
     if(MSVC)
       target_compile_options(${name} PRIVATE /W4 /WX /permissive-)

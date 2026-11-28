@@ -29,11 +29,47 @@
 
 namespace dots {
 
-/// The major version a stream carries (HDR-1).
-inline constexpr std::uint64_t spec_major = 0;
+/// A cell of the state.
+struct cell {
+  char32_t character; ///< 0 if it has none
+  std::uint8_t block;
 
-/// The minor version a stream carries (HDR-1).
-inline constexpr std::uint64_t spec_minor = 1;
+  friend auto operator==(const cell &, const cell &) -> bool = default;
+};
+
+/// The Braille pattern of a block (Section 5 of dots-content.md).
+///
+/// @param block a block
+/// @return its Braille pattern, U+2800 to U+28FF
+constexpr auto braille(std::uint8_t block) -> char32_t {
+  constexpr std::uint8_t added[] = {0x01, 0x08, 0x02, 0x10,
+                                    0x04, 0x20, 0x40, 0x80};
+  char32_t pattern = 0x2800;
+
+  for (int bit = 0; bit < 8; ++bit) {
+    if ((block >> bit) & 1) {
+      pattern += added[bit];
+    }
+  }
+  return pattern;
+}
+
+} // namespace dots
+
+namespace dots {
+
+/// 2D coordinates (Section 4.4).
+struct coordinate_2d {
+  std::uint64_t x; ///< the column
+  std::uint64_t y; ///< the row
+
+  friend auto operator==(const coordinate_2d &, const coordinate_2d &)
+      -> bool = default;
+};
+
+} // namespace dots
+
+namespace dots {
 
 /// Result codes: the non-negative ones with the values of the
 /// specification, the negative ones for failures it leaves out (ERR-4).
@@ -85,14 +121,26 @@ constexpr auto code_name(code c) noexcept -> std::string_view {
   return {};
 }
 
-/// 2D coordinates (Section 4.4).
-struct coordinate_2d {
-  std::uint64_t x; ///< the column
-  std::uint64_t y; ///< the row
+/// A failure: its code, and where.
+struct error {
+  code reason;
+  /// For a decoder, the offset in the stream (Section 8); for an encoder,
+  /// the number of octets it has written; for a composer, which has no
+  /// stream, always 0.
+  std::uint64_t offset;
 
-  friend auto operator==(const coordinate_2d &, const coordinate_2d &)
-      -> bool = default;
+  friend auto operator==(const error &, const error &) -> bool = default;
 };
+
+} // namespace dots
+
+namespace dots {
+
+/// The major version a stream carries (HDR-1).
+inline constexpr std::uint64_t spec_major = 0;
+
+/// The minor version a stream carries (HDR-1).
+inline constexpr std::uint64_t spec_minor = 1;
 
 /// A version (Section 4.3).
 struct version {
@@ -113,106 +161,38 @@ struct header {
   friend auto operator==(const header &, const header &) -> bool = default;
 };
 
-/// A failure: its code, and where.
-struct error {
-  code reason;
-  /// For a decoder, the offset in the stream (Section 8); for an encoder,
-  /// the number of octets it has written; for a composer, which has no
-  /// stream, always 0.
-  std::uint64_t offset;
-
-  friend auto operator==(const error &, const error &) -> bool = default;
-};
-
-/// A run of the block layer.
-struct block_run {
-  coordinate_2d position;           ///< the cell of the first block
-  std::vector<std::uint8_t> blocks; ///< one block per octet
-
-  friend auto operator==(const block_run &, const block_run &)
-      -> bool = default;
-};
-
-/// A run of the text layer.
-struct text_run {
-  coordinate_2d position; ///< the cell of the first character
-  std::string text;       ///< UTF-8
-
-  friend auto operator==(const text_run &, const text_run &) -> bool = default;
-};
-
-/// A frame, as the stream holds it: what changes, not the state.
-struct frame {
-  bool clear;                         ///< the frame starts with a clear
-  std::vector<block_run> block_layer; ///< the runs of the block layer
-  std::vector<text_run> text_layer;   ///< the runs of the text layer
-
-  friend auto operator==(const frame &, const frame &) -> bool = default;
-};
-
-/// A cell of the state.
-struct cell {
-  char32_t character; ///< 0 if it has none
-  std::uint8_t block;
-
-  friend auto operator==(const cell &, const cell &) -> bool = default;
-};
-
-/// The Braille pattern of a block (Section 5 of dots-content.md).
-///
-/// @param block a block
-/// @return its Braille pattern, U+2800 to U+28FF
-constexpr auto braille(std::uint8_t block) -> char32_t {
-  constexpr std::uint8_t added[] = {0x01, 0x08, 0x02, 0x10,
-                                    0x04, 0x20, 0x40, 0x80};
-  char32_t pattern = 0x2800;
-
-  for (int bit = 0; bit < 8; ++bit) {
-    if ((block >> bit) & 1) {
-      pattern += added[bit];
-    }
-  }
-  return pattern;
-}
-
 namespace detail {
 
-inline constexpr std::uint8_t token_clear = 0x01;
-inline constexpr std::uint8_t token_start_of_run = 0x02;
-inline constexpr std::uint8_t token_end_of_text = 0xFD;
-inline constexpr std::uint8_t token_end_of_blocks = 0xFE;
-inline constexpr std::uint8_t token_end_of_stream = 0xFF;
-inline constexpr std::uint8_t fourcc[] = {0x64, 0x6F, 0x74, 0x73};
 inline constexpr std::uint64_t contains_text = 1;
+
+// The stream requirements of a header.
+constexpr auto check(const header &h) -> code {
+  if (h.dots_version.major != spec_major ||
+      h.dots_version.minor != spec_minor) {
+    return code::unsupported_version;
+  }
+  if (h.dimensions.x == 0 || h.dimensions.y == 0 ||
+      (h.flags & ~contains_text) != 0) {
+    return code::invalid_value;
+  }
+  if (h.dimensions.x > (UINT64_MAX / h.dimensions.y)) {
+    return code::too_large;
+  }
+  return code::ok;
+}
+
+} // namespace detail
+
+} // namespace dots
+
+namespace dots::detail {
 
 // The result of giving an octet to an incremental parser.
 enum class step : std::uint8_t { more, done, invalid };
 
-// A leb128 (Section 4.1), octet by octet. Overflow is known only once the
-// leb128 ends: an octet sequence that never matches has no value (INT-2).
-struct leb128_reader {
-  std::uint64_t value = 0;
-  unsigned shift = 0;
-  bool overflow = false;
+} // namespace dots::detail
 
-  constexpr auto put(std::uint8_t octet) -> step {
-    const std::uint64_t payload = octet & 0x7F;
-
-    if (shift < 63) {
-      value |= payload << shift;
-    } else if (shift == 63) {
-      overflow = overflow || payload > 1;
-      value |= payload << shift;
-    } else {
-      overflow = overflow || payload != 0;
-    }
-    if (octet & 0x80) {
-      shift = shift < 70 ? shift + 7 : shift;
-      return step::more;
-    }
-    return shift != 0 && octet == 0 ? step::invalid : step::done;
-  }
-};
+namespace dots::detail {
 
 // Well-formed UTF-8 (RFC 3629), octet by octet.
 struct utf8_reader {
@@ -285,21 +265,37 @@ template <class F> constexpr auto each_character(std::string_view text, F f) {
   return !reader.pending();
 }
 
-// The stream requirements of a header.
-constexpr auto check(const header &h) -> code {
-  if (h.dots_version.major != spec_major ||
-      h.dots_version.minor != spec_minor) {
-    return code::unsupported_version;
-  }
-  if (h.dimensions.x == 0 || h.dimensions.y == 0 ||
-      (h.flags & ~contains_text) != 0) {
-    return code::invalid_value;
-  }
-  if (h.dimensions.x > (UINT64_MAX / h.dimensions.y)) {
-    return code::too_large;
-  }
-  return code::ok;
-}
+} // namespace dots::detail
+
+namespace dots {
+
+/// A run of the block layer.
+struct block_run {
+  coordinate_2d position;           ///< the cell of the first block
+  std::vector<std::uint8_t> blocks; ///< one block per octet
+
+  friend auto operator==(const block_run &, const block_run &)
+      -> bool = default;
+};
+
+/// A run of the text layer.
+struct text_run {
+  coordinate_2d position; ///< the cell of the first character
+  std::string text;       ///< UTF-8
+
+  friend auto operator==(const text_run &, const text_run &) -> bool = default;
+};
+
+/// A frame, as the stream holds it: what changes, not the state.
+struct frame {
+  bool clear;                         ///< the frame starts with a clear
+  std::vector<block_run> block_layer; ///< the runs of the block layer
+  std::vector<text_run> text_layer;   ///< the runs of the text layer
+
+  friend auto operator==(const frame &, const frame &) -> bool = default;
+};
+
+namespace detail {
 
 // The stream requirements of a frame of a stream with the header h.
 constexpr auto check(const header &h, const frame &f) -> code {
@@ -333,6 +329,135 @@ constexpr auto check(const header &h, const frame &f) -> code {
 }
 
 } // namespace detail
+
+} // namespace dots
+
+namespace dots {
+
+/// The state of the grid (Section 6 of dots-content.md), frame by frame.
+/// Move-only: it owns the cells.
+class composer {
+public:
+  /// The initial state.
+  ///
+  /// @param h the header of the stream
+  /// @return the composer, or TOO_LARGE if the cells do not fit in memory,
+  /// or the error of a header that breaks a stream requirement
+  static auto create(const header &h) -> std::expected<composer, error> {
+    if (const code c = detail::check(h); c != code::ok) {
+      return std::unexpected(error{c, 0});
+    }
+
+    // Cannot overflow: detail::check has returned too_large if it would.
+    const std::uint64_t count = h.dimensions.x * h.dimensions.y;
+
+    if (count > SIZE_MAX / sizeof(cell)) {
+      return std::unexpected(error{code::too_large, 0});
+    }
+
+    const auto size = static_cast<std::size_t>(count);
+    std::unique_ptr<cell[]> cells(new (std::nothrow) cell[size]());
+
+    if (!cells) {
+      return std::unexpected(error{code::too_large, 0});
+    }
+    return composer(h, std::move(cells), size);
+  }
+
+  /// Applies a frame. A refused frame changes nothing.
+  ///
+  /// @param f the frame
+  /// @return nothing, or the error of a frame that breaks a stream
+  /// requirement
+  auto apply(const frame &f) -> std::expected<void, error> {
+    if (const code c = detail::check(header_, f); c != code::ok) {
+      return std::unexpected(error{c, 0});
+    }
+    if (f.clear) {
+      std::ranges::fill(writable(), cell{});
+    }
+    for (const block_run &run : f.block_layer) {
+      std::size_t i = index(run.position);
+
+      for (const std::uint8_t block : run.blocks) {
+        cells_[i++].block = block;
+      }
+    }
+    for (const text_run &run : f.text_layer) {
+      std::size_t i = index(run.position);
+
+      detail::each_character(
+          run.text, [&](char32_t c) -> void { cells_[i++].character = c; });
+    }
+    return {};
+  }
+
+  /// The cells of the state.
+  ///
+  /// @return the cells, cell (x, y) at index y * columns + x
+  auto cells() const noexcept -> std::span<const cell> {
+    return {cells_.get(), size_};
+  }
+
+private:
+  header header_;
+  std::unique_ptr<cell[]> cells_;
+  std::size_t size_;
+
+  composer(const header &h, std::unique_ptr<cell[]> cells, std::size_t size)
+      : header_{h}, cells_{std::move(cells)}, size_{size} {}
+
+  auto writable() noexcept -> std::span<cell> { return {cells_.get(), size_}; }
+
+  auto index(coordinate_2d p) const -> std::size_t {
+    return static_cast<std::size_t>(p.y * header_.dimensions.x + p.x);
+  }
+};
+
+} // namespace dots
+
+namespace dots::detail {
+
+// A leb128 (Section 4.1), octet by octet. Overflow is known only once the
+// leb128 ends: an octet sequence that never matches has no value (INT-2).
+struct leb128_reader {
+  std::uint64_t value = 0;
+  unsigned shift = 0;
+  bool overflow = false;
+
+  constexpr auto put(std::uint8_t octet) -> step {
+    const std::uint64_t payload = octet & 0x7F;
+
+    if (shift < 63) {
+      value |= payload << shift;
+    } else if (shift == 63) {
+      overflow = overflow || payload > 1;
+      value |= payload << shift;
+    } else {
+      overflow = overflow || payload != 0;
+    }
+    if (octet & 0x80) {
+      shift = shift < 70 ? shift + 7 : shift;
+      return step::more;
+    }
+    return shift != 0 && octet == 0 ? step::invalid : step::done;
+  }
+};
+
+} // namespace dots::detail
+
+namespace dots::detail {
+
+inline constexpr std::uint8_t token_clear = 0x01;
+inline constexpr std::uint8_t token_start_of_run = 0x02;
+inline constexpr std::uint8_t token_end_of_text = 0xFD;
+inline constexpr std::uint8_t token_end_of_blocks = 0xFE;
+inline constexpr std::uint8_t token_end_of_stream = 0xFF;
+inline constexpr std::uint8_t fourcc[] = {0x64, 0x6F, 0x74, 0x73};
+
+} // namespace dots::detail
+
+namespace dots {
 
 /// What a call of decoder::feed read.
 struct fed {
@@ -656,6 +781,10 @@ private:
   }
 };
 
+} // namespace dots
+
+namespace dots {
+
 /// Writes a stream: start, then put for each frame, then finish. Each call
 /// checks its input whole before writing, so a refused call writes nothing
 /// and changes nothing. A call out of that order is refused with
@@ -767,86 +896,6 @@ private:
       out = write(static_cast<std::uint8_t>(octet), std::move(out));
     }
     return out;
-  }
-};
-
-/// The state of the grid (Section 6 of dots-content.md), frame by frame.
-/// Move-only: it owns the cells.
-class composer {
-public:
-  /// The initial state.
-  ///
-  /// @param h the header of the stream
-  /// @return the composer, or TOO_LARGE if the cells do not fit in memory,
-  /// or the error of a header that breaks a stream requirement
-  static auto create(const header &h) -> std::expected<composer, error> {
-    if (const code c = detail::check(h); c != code::ok) {
-      return std::unexpected(error{c, 0});
-    }
-
-    // Cannot overflow: detail::check has returned too_large if it would.
-    const std::uint64_t count = h.dimensions.x * h.dimensions.y;
-
-    if (count > SIZE_MAX / sizeof(cell)) {
-      return std::unexpected(error{code::too_large, 0});
-    }
-
-    const auto size = static_cast<std::size_t>(count);
-    std::unique_ptr<cell[]> cells(new (std::nothrow) cell[size]());
-
-    if (!cells) {
-      return std::unexpected(error{code::too_large, 0});
-    }
-    return composer(h, std::move(cells), size);
-  }
-
-  /// Applies a frame. A refused frame changes nothing.
-  ///
-  /// @param f the frame
-  /// @return nothing, or the error of a frame that breaks a stream
-  /// requirement
-  auto apply(const frame &f) -> std::expected<void, error> {
-    if (const code c = detail::check(header_, f); c != code::ok) {
-      return std::unexpected(error{c, 0});
-    }
-    if (f.clear) {
-      std::ranges::fill(writable(), cell{});
-    }
-    for (const block_run &run : f.block_layer) {
-      std::size_t i = index(run.position);
-
-      for (const std::uint8_t block : run.blocks) {
-        cells_[i++].block = block;
-      }
-    }
-    for (const text_run &run : f.text_layer) {
-      std::size_t i = index(run.position);
-
-      detail::each_character(
-          run.text, [&](char32_t c) -> void { cells_[i++].character = c; });
-    }
-    return {};
-  }
-
-  /// The cells of the state.
-  ///
-  /// @return the cells, cell (x, y) at index y * columns + x
-  auto cells() const noexcept -> std::span<const cell> {
-    return {cells_.get(), size_};
-  }
-
-private:
-  header header_;
-  std::unique_ptr<cell[]> cells_;
-  std::size_t size_;
-
-  composer(const header &h, std::unique_ptr<cell[]> cells, std::size_t size)
-      : header_{h}, cells_{std::move(cells)}, size_{size} {}
-
-  auto writable() noexcept -> std::span<cell> { return {cells_.get(), size_}; }
-
-  auto index(coordinate_2d p) const -> std::size_t {
-    return static_cast<std::size_t>(p.y * header_.dimensions.x + p.x);
   }
 };
 
