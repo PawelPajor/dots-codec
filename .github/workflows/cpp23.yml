@@ -31,6 +31,8 @@ jobs:
       - name: Install the compiler
         if: matrix.apt
         run: sudo apt-get update && sudo apt-get install -y ${{ matrix.apt }}
+      - name: Check that dots.hpp is generated from src
+        run: cmake -DCHECK=ON -P cpp23/cmake/amalgamate.cmake
       - name: Configure
         run: cmake -S cpp23 -B build ${{ matrix.cxx && format('-DCMAKE_CXX_COMPILER={0}', matrix.cxx) || '' }}
       - name: Build
