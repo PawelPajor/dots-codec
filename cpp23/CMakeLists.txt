@@ -41,8 +41,22 @@ if(PROJECT_IS_TOP_LEVEL)
     set(DOXYGEN_PROJECT_LOGO ${DOTS_LOGO}/dots-pixels-dark.png)
     set(DOXYGEN_HTML_EXTRA_FILES
       ${DOTS_LOGO}/dots-braille-dark.png ${DOTS_LOGO}/dots-braille-light.png)
+    set(DOXYGEN_EXAMPLE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/examples)
     doxygen_add_docs(docs dots.hpp)
   endif()
+
+  # A program in strict C++23, with warnings as errors, using dots.hpp.
+  function(dots_strict_cpp23 target)
+    target_link_libraries(${target} PRIVATE dots::cpp23)
+    set_target_properties(${target} PROPERTIES CXX_EXTENSIONS OFF)
+    if(MSVC)
+      target_compile_options(${target} PRIVATE /W4 /WX /permissive-)
+    else()
+      target_compile_options(${target} PRIVATE -Wall -Wextra -pedantic -Werror)
+    endif()
+  endfunction()
+
+  add_subdirectory(examples)
 endif()
 
 if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
@@ -65,15 +79,9 @@ if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
 
   function(dots_test name)
     add_executable(${name} tests/${name}.cpp)
-    target_link_libraries(${name} PRIVATE dots::cpp23)
+    dots_strict_cpp23(${name})
     # The parts, not the generated dots.hpp: the package test checks that.
     target_include_directories(${name} BEFORE PRIVATE src)
-    set_target_properties(${name} PROPERTIES CXX_EXTENSIONS OFF)
-    if(MSVC)
-      target_compile_options(${name} PRIVATE /W4 /WX /permissive-)
-    else()
-      target_compile_options(${name} PRIVATE -Wall -Wextra -pedantic -Werror)
-    endif()
   endfunction()
 
   # The unit tests: one test per test case.
