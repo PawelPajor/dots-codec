@@ -6,3 +6,5 @@
 build/
 build-package/
 install/
+__pycache__/
+*.egg-info/

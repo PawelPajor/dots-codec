@@ -2,6 +2,6 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Pawel Pajor
 
-# Refuses a commit whose staged C or C++ lines are not formatted.
+# Refuses a commit whose staged lines in c99 and cpp23 are not formatted.
 # Fix with `git clang-format`, then stage the result.
-exec git clang-format --diff --staged
+exec git clang-format --diff --staged -- c99 cpp23
