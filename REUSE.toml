@@ -14,6 +14,7 @@ path = [
   "python/LICENSE-MIT",
   "python/LICENSE-APACHE",
   "python/src/dots/py.typed",
+  "csharp/global.json",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Pawel Pajor"
