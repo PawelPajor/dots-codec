@@ -23,10 +23,10 @@ TEST code_names(void) {
   PASS();
 }
 
-/* A header with multi-octet values, frame-rate 2^64 - 1 among them. */
+/* A header with multi-octet values, frame-rate MAX_VALUE among them. */
 TEST header(void) {
   static const unsigned char stream[] = {
-      0x64, 0x6F, 0x74, 0x73, 0x00, 0x01, 0x85, 0x01, 0x01, 0xC8, 0x01, 0x04,
+      0x64, 0x6F, 0x74, 0x73, 0x00, 0x02, 0x85, 0x01, 0x01, 0xC8, 0x01, 0x04,
       0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01, 0xFF};
   struct dots_evt_reader reader;
   struct dots_evt_event event;
@@ -37,7 +37,7 @@ TEST header(void) {
   ASSERT_EQ(sizeof stream - 1, used);
   ASSERT_EQ(DOTS_EVT_EVENT_HEADER, event.type);
   ASSERT_EQ(0, event.header.version.major);
-  ASSERT_EQ(1, event.header.version.minor);
+  ASSERT_EQ(2, event.header.version.minor);
   ASSERT_EQ(133, event.header.version.update);
   ASSERT_EQ(1, event.header.flags);
   ASSERT_EQ(200, event.header.dimensions.x);
@@ -46,10 +46,26 @@ TEST header(void) {
   PASS();
 }
 
+/* A header of 2^32 columns and 2^32 rows: TOO_LARGE at rows (HDR-6). */
+TEST header_too_large(void) {
+  static const unsigned char stream[] = {
+      0x64, 0x6F, 0x74, 0x73, 0x00, 0x02, 0x00, 0x00, 0x80, 0x80,
+      0x80, 0x80, 0x10, 0x80, 0x80, 0x80, 0x80, 0x10, 0x00, 0xFF};
+  struct dots_evt_reader reader;
+  struct dots_evt_event event;
+
+  dots_evt_reader_init(&reader);
+  dots_evt_reader_feed(&reader, stream, sizeof stream, &event);
+  ASSERT_EQ(DOTS_EVT_EVENT_ERROR, event.type);
+  ASSERT_EQ(DOTS_TOO_LARGE, event.code);
+  ASSERT_EQ(13, event.offset);
+  PASS();
+}
+
 /* The events of two frames, fed whole, then octets after the end. */
 TEST events(void) {
   static const unsigned char stream[] = {
-      0x64, 0x6F, 0x74, 0x73, 0x00, 0x01, 0x00, 0x01, 0x10, 0x04,
+      0x64, 0x6F, 0x74, 0x73, 0x00, 0x02, 0x00, 0x01, 0x10, 0x04,
       0x0A, 0x01, 0x02, 0x03, 0x01, 0x02, 0x39, 0x47, 0xFE, 0xFD,
       0xFE, 0x02, 0x00, 0x00, 0x00, 0xFD, 0xFF, 0x05};
   static const enum dots_evt_event_type types[] = {
@@ -111,7 +127,7 @@ struct text_error_case {
 static const struct text_error_case text_error_cases[] = {
     /* "A€", then E2 82 41 */
     {"invalid",
-     {0x64, 0x6F, 0x74, 0x73, 0x00, 0x01, 0x00, 0x01, 0x10,
+     {0x64, 0x6F, 0x74, 0x73, 0x00, 0x02, 0x00, 0x01, 0x10,
       0x04, 0x0A, 0xFE, 0x02, 0x00, 0x00, 0x07, 0x41, 0xE2,
       0x82, 0xAC, 0xE2, 0x82, 0x41, 0xFD, 0xFF},
      25,
@@ -121,7 +137,7 @@ static const struct text_error_case text_error_cases[] = {
      20},
     /* "A€" at column 15 of 16: "€" is outside the grid */
     {"outside",
-     {0x64, 0x6F, 0x74, 0x73, 0x00, 0x01, 0x00, 0x01, 0x10, 0x04, 0x0A,
+     {0x64, 0x6F, 0x74, 0x73, 0x00, 0x02, 0x00, 0x01, 0x10, 0x04, 0x0A,
       0xFE, 0x02, 0x0F, 0x00, 0x04, 0x41, 0xE2, 0x82, 0xAC, 0xFD, 0xFF},
      22,
      {0x41},
@@ -180,6 +196,7 @@ SUITE(reader) {
 
   RUN_TEST(code_names);
   RUN_TEST(header);
+  RUN_TEST(header_too_large);
   RUN_TEST(events);
   for (i = 0; i < sizeof text_error_cases / sizeof text_error_cases[0]; ++i) {
     greatest_set_test_suffix(text_error_cases[i].name);
@@ -254,7 +271,7 @@ static struct dots_evt_writer_result put(struct dots_evt_writer *writer,
 /* Starts a stream of 16 x 4 cells, and a frame without a clear. */
 static void start(struct dots_evt_writer *writer, uint64_t flags) {
   dots_evt_writer_init(writer);
-  put(writer, header_event(0, 1, flags, 16, 4));
+  put(writer, header_event(0, 2, flags, 16, 4));
   put(writer, frame_event(false));
 }
 
@@ -301,7 +318,7 @@ static enum dots_evt_writer_status append(struct dots_evt_writer *writer,
  */
 TEST writer_stream(void) {
   static const unsigned char stream[] = {
-      0x64, 0x6F, 0x74, 0x73, 0x00, 0x01, 0x00, 0x01, 0x10,
+      0x64, 0x6F, 0x74, 0x73, 0x00, 0x02, 0x00, 0x01, 0x10,
       0x04, 0x0A, 0x01, 0x02, 0x03, 0x01, 0x02, 0x39, 0x47,
       0xFE, 0xFD, 0xFE, 0x02, 0x00, 0x00, 0x00, 0xFD, 0xFF};
   static const unsigned char blocks[] = {0x39, 0x47};
@@ -311,7 +328,7 @@ TEST writer_stream(void) {
   size_t size = 0;
   size_t i;
 
-  events[0] = header_event(0, 1, 1, 16, 4);
+  events[0] = header_event(0, 2, 1, 16, 4);
   events[1] = frame_event(true);
   events[2] = run_event(false, 3, 1, 2);
   events[3] = chunk_event(blocks, sizeof blocks);
@@ -334,7 +351,7 @@ TEST writer_stream(void) {
 
 /* A header of the most octets: DOTS_EVT_WRITER_MAX. */
 TEST writer_max(void) {
-  struct dots_evt_event header = header_event(0, 1, 0, 1, 1);
+  struct dots_evt_event header = header_event(0, 2, 0, 1, 1);
   unsigned char out[DOTS_EVT_WRITER_MAX];
   struct dots_evt_writer writer;
   struct dots_evt_writer_result result;
@@ -375,7 +392,7 @@ TEST writer_out_of_order(void) {
                  put(&writer, frame_event(true)));
   start(&writer, 1);
   ASSERT_REFUSED(DOTS_EVT_WRITER_OUT_OF_ORDER, DOTS_OK,
-                 put(&writer, header_event(0, 1, 1, 16, 4)));
+                 put(&writer, header_event(0, 2, 1, 16, 4)));
   ASSERT_REFUSED(DOTS_EVT_WRITER_OUT_OF_ORDER, DOTS_OK,
                  put(&writer, frame_event(true)));
   ASSERT_REFUSED(DOTS_EVT_WRITER_OUT_OF_ORDER, DOTS_OK,
@@ -421,7 +438,7 @@ TEST writer_past_count(void) {
  */
 TEST writer_no_space(void) {
   static const unsigned char blocks[] = {1, 2};
-  struct dots_evt_event header = header_event(0, 1, 0, 16, 4);
+  struct dots_evt_event header = header_event(0, 2, 0, 16, 4);
   struct dots_evt_event chunk = chunk_event(blocks, sizeof blocks);
   unsigned char out[DOTS_EVT_WRITER_MAX];
   struct dots_evt_writer writer;
@@ -443,7 +460,7 @@ TEST writer_no_space(void) {
   PASS();
 }
 
-/* Headers that break HDR-1, HDR-3 and HDR-4. */
+/* Headers that break HDR-1, HDR-3, HDR-4 and HDR-6. */
 TEST writer_ill_formed_header(void) {
   struct dots_evt_writer writer;
 
@@ -451,14 +468,18 @@ TEST writer_ill_formed_header(void) {
   ASSERT_REFUSED(DOTS_EVT_WRITER_ILL_FORMED, DOTS_UNSUPPORTED_VERSION,
                  put(&writer, header_event(1, 1, 0, 16, 4)));
   ASSERT_REFUSED(DOTS_EVT_WRITER_ILL_FORMED, DOTS_UNSUPPORTED_VERSION,
-                 put(&writer, header_event(0, 2, 0, 16, 4)));
+                 put(&writer, header_event(0, 1, 0, 16, 4)));
   ASSERT_REFUSED(DOTS_EVT_WRITER_ILL_FORMED, DOTS_INVALID_VALUE,
-                 put(&writer, header_event(0, 1, 2, 16, 4)));
+                 put(&writer, header_event(0, 2, 2, 16, 4)));
   ASSERT_REFUSED(DOTS_EVT_WRITER_ILL_FORMED, DOTS_INVALID_VALUE,
-                 put(&writer, header_event(0, 1, 0, 0, 4)));
+                 put(&writer, header_event(0, 2, 0, 0, 4)));
   ASSERT_REFUSED(DOTS_EVT_WRITER_ILL_FORMED, DOTS_INVALID_VALUE,
-                 put(&writer, header_event(0, 1, 0, 16, 0)));
-  ASSERT_WRITTEN(put(&writer, header_event(0, 1, 0, 16, 4)));
+                 put(&writer, header_event(0, 2, 0, 16, 0)));
+  ASSERT_REFUSED(DOTS_EVT_WRITER_ILL_FORMED, DOTS_TOO_LARGE,
+                 put(&writer, header_event(0, 2, 0, UINT64_C(1) << 32,
+                                           UINT64_C(1) << 32)));
+  ASSERT_WRITTEN(put(&writer, header_event(0, 2, 0, UINT64_C(1) << 32,
+                                           (UINT64_C(1) << 32) - 1)));
   PASS();
 }
 
@@ -621,7 +642,7 @@ TEST writer_then_reader(void) {
   size_t chunk;
   size_t i;
 
-  events[count++] = header_event(0, 1, 1, 4, 2);
+  events[count++] = header_event(0, 2, 1, 4, 2);
   events[count++] = frame_event(false);
   events[count++] = run_event(false, 0, 0, sizeof blocks);
   events[count++] = chunk_event(blocks, 2);
@@ -722,17 +743,17 @@ static const struct leb128_case leb128_cases[] = {
     {"bit-64",
      {0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x02},
      10,
-     DOTS_DETAIL_EVT_LEB128_READER_OVERFLOW,
+     DOTS_DETAIL_EVT_LEB128_READER_TOO_LARGE,
      0},
     {"tenth-octet-max",
      {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F},
      10,
-     DOTS_DETAIL_EVT_LEB128_READER_OVERFLOW,
+     DOTS_DETAIL_EVT_LEB128_READER_TOO_LARGE,
      0},
     {"eleventh-octet",
      {0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01},
      11,
-     DOTS_DETAIL_EVT_LEB128_READER_OVERFLOW,
+     DOTS_DETAIL_EVT_LEB128_READER_TOO_LARGE,
      0},
     {"zero-tail", {0x80, 0x00}, 2, DOTS_DETAIL_EVT_LEB128_READER_MALFORMED, 0},
     {"zero-tail-past-tenth",
@@ -740,7 +761,7 @@ static const struct leb128_case leb128_cases[] = {
      12,
      DOTS_DETAIL_EVT_LEB128_READER_MALFORMED,
      0},
-    {"zero-tail-after-overflow",
+    {"zero-tail-after-too-large",
      {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x82, 0x00},
      11,
      DOTS_DETAIL_EVT_LEB128_READER_MALFORMED,
@@ -981,7 +1002,7 @@ static int compose(const unsigned char *stream, size_t size, size_t chunk,
  */
 TEST composer_example(void) {
   static const unsigned char stream[] = {
-      0x64, 0x6F, 0x74, 0x73, 0x00, 0x01, 0x00, 0x01, 0x10, 0x04, 0x0A, 0x02,
+      0x64, 0x6F, 0x74, 0x73, 0x00, 0x02, 0x00, 0x01, 0x10, 0x04, 0x0A, 0x02,
       0x03, 0x00, 0x01, 0xFF, 0xFE, 0x02, 0x03, 0x00, 0x01, 0x41, 0xFD, 0xFE,
       0x02, 0x03, 0x00, 0x01, 0x00, 0xFD, 0x01, 0xFE, 0xFD, 0xFF};
   struct dots_cell cells[64];
@@ -1005,7 +1026,7 @@ TEST composer_example(void) {
 /* Characters of 2, 3 and 4 octets, at (0, 1) to (3, 1). */
 TEST composer_characters(void) {
   static const unsigned char stream[] = {
-      0x64, 0x6F, 0x74, 0x73, 0x00, 0x01, 0x00, 0x01, 0x10, 0x04, 0x0A,
+      0x64, 0x6F, 0x74, 0x73, 0x00, 0x02, 0x00, 0x01, 0x10, 0x04, 0x0A,
       0xFE, 0x02, 0x00, 0x01, 0x0D, 0xC3, 0xA9, 0xE2, 0x82, 0xAC, 0xF0,
       0x9F, 0x98, 0x80, 0xF4, 0x8F, 0xBF, 0xBF, 0xFD, 0xFF};
   static const uint32_t characters[] = {0xE9, 0x20AC, 0x1F600, 0x10FFFF, 0};
@@ -1038,18 +1059,10 @@ TEST composer_count(void) {
   header.dimensions.x = 16;
   header.dimensions.y = 4;
   ASSERT_FALSE(dots_evt_composer_init(&composer, &header, cells, 63));
-  header.dimensions.x = UINT64_MAX;
-  header.dimensions.y = 2;
-  ASSERT_FALSE(dots_evt_composer_init(&composer, &header, cells, SIZE_MAX));
-  header.dimensions.x = UINT64_C(1) << 32;
-  header.dimensions.y = UINT64_C(1) << 32;
-  ASSERT_FALSE(dots_evt_composer_init(&composer, &header, cells, SIZE_MAX));
   for (i = 0; i < 64; ++i) {
     ASSERT_EQ(0x55, cells[i].block);
     ASSERT_EQ(0x41, cells[i].character);
   }
-  header.dimensions.x = 16;
-  header.dimensions.y = 4;
   ASSERT(dots_evt_composer_init(&composer, &header, cells, 64));
   ASSERT_EQ(0x00, cells[63].block);
   ASSERT_EQ(0, cells[63].character);
@@ -1174,7 +1187,7 @@ static void counting_reset(size_t fail) {
 
 /* The example of the main page: "Hi" at the top left of 16 x 4. */
 static const unsigned char hi_stream[] = {
-    0x64, 0x6F, 0x74, 0x73, 0x00, 0x01, 0x00, 0x01, 0x10, 0x04, 0x0A,
+    0x64, 0x6F, 0x74, 0x73, 0x00, 0x02, 0x00, 0x01, 0x10, 0x04, 0x0A,
     0x01, 0xFE, 0x02, 0x00, 0x00, 0x02, 0x48, 0x69, 0xFD, 0xFF};
 
 TEST model_read(void) {
@@ -1331,10 +1344,10 @@ TEST model_ill_formed(void) {
  * reports the first block or character outside the grid (DEC-5).
  */
 TEST model_run_past_row(void) {
-  static const unsigned char blocks[] = {0x64, 0x6F, 0x74, 0x73, 0x00, 0x01,
+  static const unsigned char blocks[] = {0x64, 0x6F, 0x74, 0x73, 0x00, 0x02,
                                          0x00, 0x01, 0x10, 0x04, 0x0A, 0x01,
                                          0x02, 0x0F, 0x00, 0x03, 0x01, 0x02};
-  static const unsigned char text[] = {0x64, 0x6F, 0x74, 0x73, 0x00, 0x01, 0x00,
+  static const unsigned char text[] = {0x64, 0x6F, 0x74, 0x73, 0x00, 0x02, 0x00,
                                        0x01, 0x10, 0x04, 0x0A, 0x01, 0xFE, 0x02,
                                        0x0F, 0x00, 0x05, 0x41, 0x42};
   struct memory memory = memory_of(blocks, sizeof blocks);
@@ -1367,7 +1380,7 @@ TEST model_run_past_row(void) {
 /* Each allocation fails in turn: NO_MEMORY, final, nothing held. */
 TEST model_no_memory(void) {
   static const unsigned char stream[] = {
-      0x64, 0x6F, 0x74, 0x73, 0x00, 0x01, 0x00, 0x01, 0x10, 0x04,
+      0x64, 0x6F, 0x74, 0x73, 0x00, 0x02, 0x00, 0x01, 0x10, 0x04,
       0x0A, 0x01, 0x02, 0x00, 0x00, 0x01, 0x07, 0x02, 0x00, 0x01,
       0x00, 0xFE, 0x02, 0x00, 0x00, 0x02, 0x48, 0x69, 0xFD, 0xFF};
   size_t fail;
