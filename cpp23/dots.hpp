@@ -52,7 +52,6 @@
 #include <expected>
 #include <iterator>
 #include <memory>
-#include <new>
 #include <optional>
 #include <span>
 #include <string>
@@ -115,11 +114,8 @@ enum class code : std::int8_t {
   outside_grid = 4,
   truncated = 5,
   malformed = 6,
-  overflow = 7,
+  too_large = 7,
   invalid_text = 8,
-  /// TOO_LARGE. Not yet in the specification, which is to require that the
-  /// grid has at most 2^64 - 1 cells: columns * rows does not overflow.
-  too_large = 9,
 };
 
 /// The name of a code, as the specification writes it.
@@ -144,12 +140,10 @@ constexpr auto code_name(code c) noexcept -> std::string_view {
     return "TRUNCATED";
   case code::malformed:
     return "MALFORMED";
-  case code::overflow:
-    return "OVERFLOW";
-  case code::invalid_text:
-    return "INVALID_TEXT";
   case code::too_large:
     return "TOO_LARGE";
+  case code::invalid_text:
+    return "INVALID_TEXT";
   }
   return {};
 }
@@ -173,7 +167,7 @@ namespace dots {
 inline constexpr std::uint64_t spec_major = 0;
 
 /// The minor version a stream carries (HDR-1).
-inline constexpr std::uint64_t spec_minor = 1;
+inline constexpr std::uint64_t spec_minor = 2;
 
 /// A version (Section 4.3).
 struct version {
@@ -374,27 +368,16 @@ public:
   /// The initial state.
   ///
   /// @param h the header of the stream
-  /// @return the composer, or TOO_LARGE if the cells do not fit in memory,
-  /// or the error of a header that breaks a stream requirement
+  /// @return the composer, or the error of a header that breaks a stream
+  /// requirement
   static auto create(const header &h) -> std::expected<composer, error> {
     if (const code c = detail::check(h); c != code::ok) {
       return std::unexpected(error{c, 0});
     }
 
-    // Cannot overflow: detail::check has returned too_large if it would.
-    const std::uint64_t count = h.dimensions.x * h.dimensions.y;
+    const auto size = static_cast<std::size_t>(h.dimensions.x * h.dimensions.y);
 
-    if (count > SIZE_MAX / sizeof(cell)) {
-      return std::unexpected(error{code::too_large, 0});
-    }
-
-    const auto size = static_cast<std::size_t>(count);
-    std::unique_ptr<cell[]> cells(new (std::nothrow) cell[size]());
-
-    if (!cells) {
-      return std::unexpected(error{code::too_large, 0});
-    }
-    return composer(h, std::move(cells), size);
+    return composer(h, std::make_unique<cell[]>(size), size);
   }
 
   /// Applies a frame. A refused frame changes nothing.
@@ -451,12 +434,13 @@ private:
 
 namespace dots::detail {
 
-// A leb128 (Section 4.1), octet by octet. Overflow is known only once the
-// leb128 ends: an octet sequence that never matches has no value (INT-2).
+// A leb128 (Section 4.1), octet by octet. A value above MAX_VALUE is known
+// only once the leb128 ends: an octet sequence that never matches has no
+// value (INT-2).
 struct leb128_reader {
   std::uint64_t value = 0;
   unsigned shift = 0;
-  bool overflow = false;
+  bool too_large = false;
 
   constexpr auto put(std::uint8_t octet) -> step {
     const std::uint64_t payload = octet & 0x7F;
@@ -464,10 +448,10 @@ struct leb128_reader {
     if (shift < 63) {
       value |= payload << shift;
     } else if (shift == 63) {
-      overflow = overflow || payload > 1;
+      too_large = too_large || payload > 1;
       value |= payload << shift;
     } else {
-      overflow = overflow || payload != 0;
+      too_large = too_large || payload != 0;
     }
     if (octet & 0x80) {
       shift = shift < 70 ? shift + 7 : shift;
@@ -606,8 +590,8 @@ private:
       fail(code::malformed, offset_);
       return std::nullopt;
     }
-    if (done.overflow) {
-      fail(code::overflow, leb128_offset_);
+    if (done.too_large) {
+      fail(code::too_large, leb128_offset_);
       return std::nullopt;
     }
     return done.value;

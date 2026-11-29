@@ -87,7 +87,7 @@ extern "C" {
 #define DOTS_SPEC_MAJOR 0
 
 /** The minor version a stream carries (HDR-1). */
-#define DOTS_SPEC_MINOR 1
+#define DOTS_SPEC_MINOR 2
 
 /** Result codes, with the values of the specification. */
 enum dots_code {
@@ -98,7 +98,7 @@ enum dots_code {
   DOTS_OUTSIDE_GRID = 4,
   DOTS_TRUNCATED = 5,
   DOTS_MALFORMED = 6,
-  DOTS_OVERFLOW = 7,
+  DOTS_TOO_LARGE = 7,
   DOTS_INVALID_TEXT = 8
 };
 
@@ -262,7 +262,7 @@ struct dots_detail_evt_leb128_reader {
   uint64_t value;  /**< its value, so far */
   uint64_t offset; /**< its offset */
   unsigned shift;  /**< the shift of its next octet; 0 before its first */
-  bool overflow;   /**< its value is above 2^64 - 1 */
+  bool too_large;  /**< its value is above MAX_VALUE */
 };
 
 /** What an octet does to a leb128. */
@@ -276,8 +276,8 @@ enum dots_detail_evt_leb128_reader_result {
   /** the octet is a 0x00 tail */
   DOTS_DETAIL_EVT_LEB128_READER_MALFORMED,
 
-  /** the leb128 ends, above 2^64 - 1 */
-  DOTS_DETAIL_EVT_LEB128_READER_OVERFLOW
+  /** the leb128 ends, above MAX_VALUE */
+  DOTS_DETAIL_EVT_LEB128_READER_TOO_LARGE
 };
 
 /** The most octets of a UTF-8 sequence (Section 3 of RFC 3629). */
@@ -499,7 +499,7 @@ struct dots_evt_composer {
  * Starts composing a stream, from the initial state.
  *
  * @param composer the composer
- * @param header the header of the stream
+ * @param header the header of the stream, as a reader read it
  * @param cells the cells of the state
  * @param count the number of cells at cells
  * @return true, or false if count is less than columns * rows
@@ -813,8 +813,8 @@ const char *dots_code_name(enum dots_code code) {
     return "TRUNCATED";
   case DOTS_MALFORMED:
     return "MALFORMED";
-  case DOTS_OVERFLOW:
-    return "OVERFLOW";
+  case DOTS_TOO_LARGE:
+    return "TOO_LARGE";
   case DOTS_INVALID_TEXT:
     return "INVALID_TEXT";
   }
@@ -822,7 +822,7 @@ const char *dots_code_name(enum dots_code code) {
 }
 
 /**
- * Adds one octet to a leb128 (INT-1). A value above 2^64 - 1 is known
+ * Adds one octet to a leb128 (INT-1). A value above MAX_VALUE is known
  * only at the last octet: before it, a 0x00 tail or the end of the
  * stream makes the octets no leb128 at all.
  *
@@ -840,15 +840,15 @@ dots_detail_evt_leb128_read(struct dots_detail_evt_leb128_reader *leb128,
   if (leb128->shift == 0) {
     leb128->offset = offset;
     leb128->value = 0;
-    leb128->overflow = false;
+    leb128->too_large = false;
   }
   if (leb128->shift < 64) {
     if (leb128->shift == 63 && bits > 1) {
-      leb128->overflow = true;
+      leb128->too_large = true;
     }
     leb128->value |= bits << leb128->shift;
   } else if (bits != 0) {
-    leb128->overflow = true;
+    leb128->too_large = true;
   }
   if (octet & 0x80) {
     if (leb128->shift < 64) {
@@ -859,8 +859,8 @@ dots_detail_evt_leb128_read(struct dots_detail_evt_leb128_reader *leb128,
   if (octet == 0 && leb128->shift != 0) {
     return DOTS_DETAIL_EVT_LEB128_READER_MALFORMED;
   }
-  result = leb128->overflow ? DOTS_DETAIL_EVT_LEB128_READER_OVERFLOW
-                            : DOTS_DETAIL_EVT_LEB128_READER_DONE;
+  result = leb128->too_large ? DOTS_DETAIL_EVT_LEB128_READER_TOO_LARGE
+                             : DOTS_DETAIL_EVT_LEB128_READER_DONE;
   leb128->shift = 0;
   return result;
 }
@@ -968,8 +968,8 @@ static size_t dots_detail_evt_read_field(struct dots_detail_evt_reader_prv *prv,
   if (result == DOTS_DETAIL_EVT_LEB128_READER_MALFORMED) {
     return dots_detail_evt_fail(prv, DOTS_MALFORMED, prv->offset, event);
   }
-  if (result == DOTS_DETAIL_EVT_LEB128_READER_OVERFLOW) {
-    return dots_detail_evt_fail(prv, DOTS_OVERFLOW, prv->leb128.offset, event);
+  if (result == DOTS_DETAIL_EVT_LEB128_READER_TOO_LARGE) {
+    return dots_detail_evt_fail(prv, DOTS_TOO_LARGE, prv->leb128.offset, event);
   }
   ++prv->offset;
   if (result == DOTS_DETAIL_EVT_LEB128_READER_MORE) {
@@ -1015,6 +1015,10 @@ static size_t dots_detail_evt_read_field(struct dots_detail_evt_reader_prv *prv,
   case DOTS_DETAIL_EVT_STATE_ROWS:
     if (value == 0) {
       return dots_detail_evt_fail(prv, DOTS_INVALID_VALUE, prv->leb128.offset,
+                                  event);
+    }
+    if (prv->header.dimensions.x > UINT64_MAX / value) {
+      return dots_detail_evt_fail(prv, DOTS_TOO_LARGE, prv->leb128.offset,
                                   event);
     }
     prv->header.dimensions.y = value;
@@ -1721,8 +1725,7 @@ bool dots_evt_composer_init(struct dots_evt_composer *composer,
                             struct dots_cell *cells, size_t count) {
   struct dots_detail_evt_composer_prv *prv = &composer->prv;
 
-  if (header->dimensions.y != 0 &&
-      header->dimensions.x > count / header->dimensions.y) {
+  if (header->dimensions.x * header->dimensions.y > count) {
     return false;
   }
   prv->cells = cells;

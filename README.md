@@ -24,7 +24,7 @@ port is fixed.
 | [cpp23](cpp23/) | C++23    | In progress | [![cpp23](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml) |
 
 More languages follow, in order of demand. Each port has its own version
-and release tags.
+and release tags, independent of the version of the specification.
 
 Other implementations of DOTS are welcome. Anyone may implement DOTS
 without asking; see

@@ -17,7 +17,7 @@ namespace dots {
 inline constexpr std::uint64_t spec_major = 0;
 
 /// The minor version a stream carries (HDR-1).
-inline constexpr std::uint64_t spec_minor = 1;
+inline constexpr std::uint64_t spec_minor = 2;
 
 /// A version (Section 4.3).
 struct version {

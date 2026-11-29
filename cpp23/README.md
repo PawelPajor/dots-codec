@@ -49,7 +49,7 @@ composer->cells(); // cell (x, y) at y * columns + x
 ```cpp
 std::vector<std::byte> out;
 dots::encoder encoder;
-const dots::header header = {{0, 1, 0}, 1, {16, 4}, 10}; // contains-text
+const dots::header header = {{0, 2, 0}, 1, {16, 4}, 10}; // contains-text
 
 encoder.start(header, std::back_inserter(out));
 encoder.put({true, {}, {{{0, 0}, "Hi"}}}, std::back_inserter(out));

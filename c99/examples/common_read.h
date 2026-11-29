@@ -44,28 +44,18 @@ static void print_utf8(uint32_t point) {
 }
 
 /*
- * Starts the grid of a stream: one cell per column and row, if they
- * fit in memory. Returns false, and says why, if they do not.
+ * Starts the grid of a stream: one cell per column and row. Returns
+ * false, and says so, if calloc fails.
  */
 static bool player_start(struct player *player,
                          const struct dots_header *header) {
   size_t count;
 
-  player->cells = NULL;
   player->first = true;
-  if (header->dimensions.x > SIZE_MAX || header->dimensions.y > SIZE_MAX) {
-    fputs("the grid is too large\n", stderr);
-    return false;
-  }
   player->columns = (size_t)header->dimensions.x;
   player->rows = (size_t)header->dimensions.y;
-  if (player->columns != 0 && player->rows > SIZE_MAX / player->columns) {
-    fputs("the grid is too large\n", stderr);
-    return false;
-  }
   count = player->columns * player->rows;
-  player->cells =
-      (struct dots_cell *)calloc(count != 0 ? count : 1, sizeof *player->cells);
+  player->cells = (struct dots_cell *)calloc(count, sizeof *player->cells);
   if (player->cells == NULL) {
     fputs("out of memory\n", stderr);
     return false;
