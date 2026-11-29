@@ -83,12 +83,26 @@ if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
     target_compile_definitions(tomlc17 PRIVATE _CRT_SECURE_NO_WARNINGS)
   endif()
 
-  # A test program.
+  # A test program. It builds against the parts, not the generated dots.h:
+  # the package test checks that.
   function(dots_test name)
     add_executable(${name} tests/${name}.c)
     dots_strict_c99(${name})
+    target_include_directories(${name} BEFORE PRIVATE src)
     target_include_directories(${name} PRIVATE ${greatest_SOURCE_DIR})
   endfunction()
+
+  # Each interface part, compiled on its own: it includes what it uses.
+  file(GLOB DOTS_PARTS CONFIGURE_DEPENDS src/*.h)
+  set(DOTS_PART_SOURCES "")
+  foreach(part IN LISTS DOTS_PARTS)
+    get_filename_component(name ${part} NAME_WE)
+    set(source ${CMAKE_CURRENT_BINARY_DIR}/parts/${name}.c)
+    file(CONFIGURE OUTPUT ${source} CONTENT "#include \"${part}\"\n")
+    list(APPEND DOTS_PART_SOURCES ${source})
+  endforeach()
+  add_library(test_parts OBJECT ${DOTS_PART_SOURCES})
+  dots_strict_c99(test_parts)
 
   dots_test(test_unit)
 
@@ -96,6 +110,7 @@ if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
   enable_language(CXX)
   add_executable(test_unit_cpp tests/test_unit_cpp.cpp)
   target_link_libraries(test_unit_cpp PRIVATE dots::c99)
+  target_include_directories(test_unit_cpp BEFORE PRIVATE src)
   target_include_directories(test_unit_cpp PRIVATE ${greatest_SOURCE_DIR})
   set_target_properties(test_unit_cpp PROPERTIES
     CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
