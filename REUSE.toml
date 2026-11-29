@@ -11,6 +11,9 @@ path = [
   ".gitmodules",
   "LICENSE-MIT",
   "LICENSE-APACHE",
+  "python/LICENSE-MIT",
+  "python/LICENSE-APACHE",
+  "python/src/dots/py.typed",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Pawel Pajor"
