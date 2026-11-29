@@ -10,6 +10,7 @@ states.
 
 | Status      | Meaning                                                                 |
 |-------------|-------------------------------------------------------------------------|
+| Planned     | No implementation yet.                                                  |
 | Prototype   | No maintainer yet.                                                      |
 | Pre-release | Has a maintainer.                                                       |
 | Release     | Used in other projects for some time. The author decides when.          |
@@ -19,6 +20,7 @@ states.
 ```mermaid
 stateDiagram-v2
     direction TB
+    Planned --> Prototype
     Prototype --> PreRelease
     PreRelease --> Release
     Release --> Deprecated
