@@ -18,10 +18,11 @@ port is fixed.
 
 ## Ports
 
-| Directory       | Language | Status      | CI                                                                                                                                                                           |
-|-----------------|----------|-------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [c99](c99/)     | C99      | In progress | [![c99](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml)       |
-| [cpp23](cpp23/) | C++23    | In progress | [![cpp23](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml) |
+| Directory         | Language | Status      | CI                                                                                                                                                                              |
+|-------------------|----------|-------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [c99](c99/)       | C99      | In progress | [![c99](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml)          |
+| [cpp23](cpp23/)   | C++23    | In progress | [![cpp23](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml)    |
+| [python](python/) | Python   | In progress | [![python](https://github.com/PawelPajor/dots-codec/actions/workflows/python.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/python.yml) |
 
 More languages follow, in order of demand. Each port has its own version
 and release tags, independent of the version of the specification.
@@ -48,6 +49,7 @@ cmake -P docs/build.cmake   # writes build/site/index.html
 spec/        the specification (dots-stream), pinned to a tag
 c99/         C99 port
 cpp23/       C++23 port
+python/      Python port
 docs/        the main page of the documentation, and its build
 fuzz/        differential fuzzing across ports
 ```

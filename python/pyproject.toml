@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Copyright (c) 2026 Pawel Pajor
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dots-codec"
+version = "0.1.0"
+description = "Reader and writer of DOTS streams"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT OR Apache-2.0"
+license-files = ["LICENSE-MIT", "LICENSE-APACHE"]
+authors = [{ name = "Pawel Pajor" }]
+classifiers = ["Typing :: Typed"]
+
+[project.urls]
+Repository = "https://github.com/PawelPajor/dots-codec"
+Specification = "https://github.com/PawelPajor/dots-stream"
+
+[dependency-groups]
+test = ["pytest>=8"]
+
+[tool.setuptools.package-data]
+dots = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
