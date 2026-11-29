@@ -22,11 +22,8 @@ enum class code : std::int8_t {
   outside_grid = 4,
   truncated = 5,
   malformed = 6,
-  overflow = 7,
+  too_large = 7,
   invalid_text = 8,
-  /// TOO_LARGE. Not yet in the specification, which is to require that the
-  /// grid has at most 2^64 - 1 cells: columns * rows does not overflow.
-  too_large = 9,
 };
 
 /// The name of a code, as the specification writes it.
@@ -51,12 +48,10 @@ constexpr auto code_name(code c) noexcept -> std::string_view {
     return "TRUNCATED";
   case code::malformed:
     return "MALFORMED";
-  case code::overflow:
-    return "OVERFLOW";
-  case code::invalid_text:
-    return "INVALID_TEXT";
   case code::too_large:
     return "TOO_LARGE";
+  case code::invalid_text:
+    return "INVALID_TEXT";
   }
   return {};
 }

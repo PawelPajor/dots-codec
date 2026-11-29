@@ -140,8 +140,8 @@ private:
       fail(code::malformed, offset_);
       return std::nullopt;
     }
-    if (done.overflow) {
-      fail(code::overflow, leb128_offset_);
+    if (done.too_large) {
+      fail(code::too_large, leb128_offset_);
       return std::nullopt;
     }
     return done.value;

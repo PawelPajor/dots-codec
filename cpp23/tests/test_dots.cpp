@@ -19,7 +19,7 @@ static_assert(dots::braille(0xFF) == U'\u28FF');
 
 namespace {
 
-const dots::header text_header = {{0, 1, 0}, 1, {16, 4}, 10};
+const dots::header text_header = {{0, 2, 0}, 1, {16, 4}, 10};
 
 auto hello() -> dots::frame {
   return {true, {{{0, 0}, {0x39, 0xFF}}}, {{{2, 1}, "$0\xE2\x82\xAC"}}};
@@ -128,8 +128,8 @@ TEST_CASE("one_frame_at_a_time") {
 }
 
 TEST_CASE("too_large") {
-  // A header of 2^32 columns and 2^32 rows: 2^64 cells.
-  const std::uint8_t octets[] = {0x64, 0x6F, 0x74, 0x73, 0x00, 0x01, 0x00,
+  // A header of 2^32 columns and 2^32 rows: 2^64 cells (HDR-6).
+  const std::uint8_t octets[] = {0x64, 0x6F, 0x74, 0x73, 0x00, 0x02, 0x00,
                                  0x00, 0x80, 0x80, 0x80, 0x80, 0x10, 0x80,
                                  0x80, 0x80, 0x80, 0x10, 0x00, 0xFF};
   dots::decoder decoder;
@@ -138,11 +138,11 @@ TEST_CASE("too_large") {
 
   CHECK(decode(decoder, std::as_bytes(std::span(octets))) ==
         std::unexpected(dots::error{dots::code::too_large, 13}));
-  CHECK(encoder.start({{0, 1, 0}, 0, {1ULL << 32, 1ULL << 32}, 0},
+  CHECK(encoder.start({{0, 2, 0}, 0, {1ULL << 32, 1ULL << 32}, 0},
                       std::back_inserter(out)) ==
         std::unexpected(dots::error{dots::code::too_large, 0}));
   CHECK(encoder
-            .start({{0, 1, 0}, 0, {1ULL << 32, (1ULL << 32) - 1}, 0},
+            .start({{0, 2, 0}, 0, {1ULL << 32, (1ULL << 32) - 1}, 0},
                    std::back_inserter(out))
             .has_value());
 }
@@ -158,10 +158,10 @@ TEST_CASE("encoder_refusals") {
   CHECK(refused(encoder.put(hello(), o), dots::code::out_of_order));
   CHECK(refused(encoder.start({{1, 0, 0}, 0, {1, 1}, 0}, o),
                 dots::code::unsupported_version));
-  CHECK(refused(encoder.start({{0, 1, 0}, 2, {1, 1}, 0}, o),
+  CHECK(refused(encoder.start({{0, 2, 0}, 2, {1, 1}, 0}, o),
                 dots::code::invalid_value));
   CHECK(out.empty());
-  CHECK(encoder.start({{0, 1, 0}, 0, {2, 1}, 0}, o).has_value());
+  CHECK(encoder.start({{0, 2, 0}, 0, {2, 1}, 0}, o).has_value());
   CHECK(refused(encoder.start(text_header, o), dots::code::out_of_order));
   CHECK(refused(encoder.put({false, {}, {{{0, 0}, "A"}}}, o),
                 dots::code::unexpected_text));
@@ -189,6 +189,6 @@ TEST_CASE("composer") {
   CHECK(composer.apply({true, {}, {}}).has_value());
   CHECK(at() == dots::cell{0, 0});
   CHECK(!composer.apply({false, {}, {{{0, 0}, "\xC0"}}}).has_value());
-  CHECK(dots::composer::create({{0, 1, 0}, 0, {UINT64_MAX, 1}, 0}) ==
+  CHECK(dots::composer::create({{0, 2, 0}, 0, {1ULL << 32, 1ULL << 32}, 0}) ==
         std::unexpected(dots::error{dots::code::too_large, 0}));
 }
