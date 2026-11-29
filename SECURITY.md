@@ -23,7 +23,8 @@ port. Credit is given in the advisory unless you ask otherwise.
 
 ## Supported versions
 
-The latest release of each port.
+The latest release of each port, within the support its
+[status](STATUS.md) gives.
 
 ## Not in scope
 

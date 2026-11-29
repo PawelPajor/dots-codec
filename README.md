@@ -18,12 +18,12 @@ port is fixed.
 
 ## Ports
 
-| Directory         | Language | Status      | CI                                                                                                                                                                              |
-|-------------------|----------|-------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [c99](c99/)       | C99      | In progress | [![c99](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml)          |
-| [cpp23](cpp23/)   | C++23    | In progress | [![cpp23](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml)    |
-| [python](python/) | Python   | In progress | [![python](https://github.com/PawelPajor/dots-codec/actions/workflows/python.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/python.yml) |
-| [csharp](csharp/) | C#       | In progress | [![csharp](https://github.com/PawelPajor/dots-codec/actions/workflows/csharp.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/csharp.yml) |
+| Directory         | Language | [Status](STATUS.md) | Maintainer                                  | CI                                                                                                                                                                              |
+|-------------------|----------|---------------------|---------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [c99](c99/)       | C99      | Pre-release         | [PawelPajor](https://github.com/PawelPajor) | [![c99](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml)          |
+| [cpp23](cpp23/)   | C++23    | Pre-release         | [PawelPajor](https://github.com/PawelPajor) | [![cpp23](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml)    |
+| [python](python/) | Python   | Prototype           |                                             | [![python](https://github.com/PawelPajor/dots-codec/actions/workflows/python.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/python.yml) |
+| [csharp](csharp/) | C#       | Prototype           |                                             | [![csharp](https://github.com/PawelPajor/dots-codec/actions/workflows/csharp.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/csharp.yml) |
 
 More languages follow, in order of demand. Each port has its own version
 and release tags, independent of the version of the specification.
