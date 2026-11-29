@@ -17,6 +17,18 @@ cmake -S tests/package -B build-package -DCMAKE_PREFIX_PATH="$PWD/install" \
   && cmake --build build-package && ctest --test-dir build-package  # package check
 ```
 
+## Source
+
+`dots.h` is generated from the parts in `src`: edit those, then run
+
+```sh
+cmake -P cmake/amalgamate.cmake
+```
+
+A part is a pair: `x.h`, its interface, and `x.inc`, its implementation.
+The tests build against the parts; CI checks that `dots.h` is
+generated from them.
+
 ## Documentation
 
 The documentation of `dots.h`, from its Doxygen comments, is at
