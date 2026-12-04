@@ -8,3 +8,5 @@ build-package/
 install/
 __pycache__/
 *.egg-info/
+node_modules/
+js/src/wasm.js
