@@ -1,0 +1,22 @@
+{
+  "name": "dots-codec",
+  "version": "0.0.0",
+  "description": "A reader and writer of DOTS streams, backed by the c99 port compiled to WebAssembly",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "exports": "./src/index.js",
+  "files": [
+    "src/index.js",
+    "src/wasm.js"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "./build.sh",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "smol-toml": "^1.9.1"
+  }
+}

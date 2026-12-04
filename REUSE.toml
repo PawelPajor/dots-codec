@@ -15,6 +15,8 @@ path = [
   "python/LICENSE-APACHE",
   "python/src/dots/py.typed",
   "csharp/global.json",
+  "js/package.json",
+  "js/package-lock.json",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Pawel Pajor"

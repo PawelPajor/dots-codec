@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Copyright (c) 2026 Pawel Pajor
+
+name: js
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # The .wasm does not depend on the platform: it is built once and
+  # tested everywhere.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install clang and wasm-ld
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+      - name: Build
+        run: js/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wasm
+          path: js/src/wasm.js
+
+  test:
+    name: ${{ matrix.os }} node ${{ matrix.node }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: ["22", "latest"]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: wasm
+          path: js/src
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install the test dependencies
+        working-directory: js
+        run: npm ci
+      - name: Test
+        working-directory: js
+        run: node --test
