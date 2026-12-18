@@ -2,8 +2,8 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  * Copyright (c) 2026 Pawel Pajor
  *
- * Reads a stream at the event level and prints each frame: one line
- * per row, a cell's character, else its block in Braille.
+ * Reads a stream and prints each frame: one line per row, a cell's
+ * character, else its block in Braille.
  *
  * Usage: event_read <file.dots>
  */
@@ -11,11 +11,83 @@
 #define DOTS_IMPLEMENTATION
 #include <dots.h>
 
-#include "common_read.h"
-
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* The state of the grid, and what is printed of it. */
+struct player {
+  struct dots_evt_composer composer;
+  struct dots_cell *cells; /* free them with free */
+  size_t columns;
+  size_t rows;
+  bool first; /* no frame printed yet */
+};
+
+/* Prints a code point in UTF-8. */
+static void print_utf8(uint32_t point) {
+  if (point < 0x80) {
+    putchar((int)point);
+  } else if (point < 0x800) {
+    putchar((int)(0xC0 | (point >> 6)));
+    putchar((int)(0x80 | (point & 0x3F)));
+  } else if (point < 0x10000) {
+    putchar((int)(0xE0 | (point >> 12)));
+    putchar((int)(0x80 | ((point >> 6) & 0x3F)));
+    putchar((int)(0x80 | (point & 0x3F)));
+  } else {
+    putchar((int)(0xF0 | (point >> 18)));
+    putchar((int)(0x80 | ((point >> 12) & 0x3F)));
+    putchar((int)(0x80 | ((point >> 6) & 0x3F)));
+    putchar((int)(0x80 | (point & 0x3F)));
+  }
+}
+
+/*
+ * Starts the grid of a stream: one cell per column and row. Returns
+ * false, and says so, if calloc fails.
+ */
+static bool player_start(struct player *player,
+                         const struct dots_header *header) {
+  size_t count;
+
+  player->first = true;
+  player->columns = (size_t)header->dimensions.x;
+  player->rows = (size_t)header->dimensions.y;
+  count = player->columns * player->rows;
+  player->cells = (struct dots_cell *)calloc(count, sizeof *player->cells);
+  if (player->cells == NULL) {
+    fputs("out of memory\n", stderr);
+    return false;
+  }
+  dots_evt_composer_init(&player->composer, header, player->cells, count);
+  return true;
+}
+
+/*
+ * Prints the cells, one line per row: a cell's character, else its
+ * block in Braille. A blank line between frames.
+ */
+static void player_print(struct player *player) {
+  size_t y;
+
+  if (!player->first) {
+    putchar('\n');
+  }
+  player->first = false;
+  for (y = 0; y < player->rows; ++y) {
+    size_t x;
+
+    for (x = 0; x < player->columns; ++x) {
+      const struct dots_cell *cell = &player->cells[y * player->columns + x];
+
+      print_utf8(cell->character != 0 ? cell->character
+                                      : dots_braille(cell->block));
+    }
+    putchar('\n');
+  }
+}
 
 /* What the program does after an event. */
 enum next { NEXT_MORE, NEXT_DONE, NEXT_FAIL };

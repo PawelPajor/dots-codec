@@ -2,8 +2,8 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  * Copyright (c) 2026 Pawel Pajor
  *
- * Writes a stream at the event level: three frames of blocks and text
- * on a grid of 16 x 4 cells. model_write.c writes the same octets.
+ * Writes a stream: three frames of blocks and text on a grid of 16 x 4
+ * cells.
  *
  * Usage: event_write <file.dots>
  */
