@@ -5,8 +5,8 @@ Copyright (c) 2026 Pawel Pajor
 
 # Port status
 
-Each port listed in the [README](README.md#ports) is in one of these
-states.
+Each port the [README](README.md) lists, under DOTS ports or DTAN
+ports, is in one of these states.
 
 | Status      | Meaning                                                                 |
 |-------------|-------------------------------------------------------------------------|

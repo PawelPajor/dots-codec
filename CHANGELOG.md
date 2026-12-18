@@ -1,0 +1,23 @@
+<!--
+SPDX-License-Identifier: MIT OR Apache-2.0
+Copyright (c) 2026 Pawel Pajor
+-->
+
+# Changelog
+
+## 0.3.0 (unreleased)
+
+The ports follow
+[dots-stream 0.3.0](https://github.com/PawelPajor/dots-stream/releases/tag/0.3.0),
+which splits the format into two flavours: DOTS, blocks only, and DTAN,
+blocks and text.
+
+- Each port comes in both flavours, in its own folder: `dots/` and
+  `dtan/`. The former ports become the `dtan` ones.
+- DTAN ports: fourcc `dtan`, header without `flags`, codes renumbered,
+  no `UNEXPECTED_TEXT`. A text run cut short inside a UTF-8 sequence
+  gives `INVALID_TEXT` (ERR-5).
+- DOTS ports: new, the DTAN ports without the text layer.
+- c99: the frame-based model level is removed; the event level remains.
+- python and csharp, prototypes of 0.2, implement 0.3.0.
+- Every port is versioned 0.3.0.

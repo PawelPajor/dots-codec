@@ -11,7 +11,7 @@ Copyright (c) 2026 Pawel Pajor
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageId>DotsCodec</PackageId>
-    <Version>0.1.0</Version>
+    <Version>0.3.0</Version>
     <Authors>Pawel Pajor</Authors>
     <Description>Reader and writer of DOTS streams.</Description>
     <PackageLicenseExpression>MIT OR Apache-2.0</PackageLicenseExpression>

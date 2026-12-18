@@ -1,6 +1,6 @@
 {
   "name": "dots-codec",
-  "version": "0.0.0",
+  "version": "0.3.0",
   "description": "A reader and writer of DOTS streams, backed by the c99/dots port compiled to WebAssembly",
   "license": "MIT OR Apache-2.0",
   "type": "module",
