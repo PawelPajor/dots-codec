@@ -34,18 +34,18 @@ static unsigned char input[DOTS_JS_INPUT_SIZE];
 static size_t input_size;
 static size_t input_used;
 
-static struct dtan_evt_reader reader;
-static struct dtan_evt_event event;
-static struct dtan_evt_event failure;
+static struct dtan_reader reader;
+static struct dtan_event event;
+static struct dtan_event failure;
 static bool failed;
 
-static struct dtan_evt_writer writer;
-static struct dtan_evt_writer saved;
-static unsigned char output[DTAN_EVT_WRITER_MAX];
-static struct dtan_evt_writer_result result;
+static struct dtan_writer writer;
+static struct dtan_writer saved;
+static unsigned char output[DTAN_WRITER_MAX];
+static struct dtan_writer_result result;
 
 static struct dtan_header header;
-static struct dtan_evt_composer composer;
+static struct dtan_composer composer;
 
 /*
  * The 128-bit multiply clang calls for a 64-bit multiply with overflow,
@@ -97,7 +97,7 @@ EXPORT(dots_js_reader_init) void dots_js_reader_init(void) {
   input_size = 0;
   input_used = 0;
   failed = false;
-  dtan_evt_reader_init(&reader);
+  dtan_reader_init(&reader);
 }
 
 /* Says that the first size octets of the input are the next piece. */
@@ -111,11 +111,11 @@ static bool dots_js_fits(void) {
   const struct dtan_header *h = &event.header;
 
   switch (event.type) {
-  case DTAN_EVT_EVENT_HEADER:
+  case DTAN_EVENT_HEADER:
     return h->version.major <= DOTS_JS_MAX && h->version.minor <= DOTS_JS_MAX &&
            h->version.update <= DOTS_JS_MAX && h->dimensions.x <= DOTS_JS_MAX &&
            h->dimensions.y <= DOTS_JS_MAX && h->frame_rate <= DOTS_JS_MAX;
-  case DTAN_EVT_EVENT_RUN:
+  case DTAN_EVENT_RUN:
     return event.run.x <= DOTS_JS_MAX && event.run.y <= DOTS_JS_MAX;
   default:
     return true;
@@ -127,11 +127,11 @@ EXPORT(dots_js_next) int dots_js_next(void) {
   if (failed) {
     event = failure;
   } else {
-    input_used += dtan_evt_reader_feed(&reader, input + input_used,
-                                       input_size - input_used, &event);
+    input_used += dtan_reader_feed(&reader, input + input_used,
+                                   input_size - input_used, &event);
     if (!dots_js_fits()) {
       failure = event;
-      failure.type = DTAN_EVT_EVENT_ERROR;
+      failure.type = DTAN_EVENT_ERROR;
       failure.code = (enum dtan_code)DOTS_JS_UNSUPPORTED_BY_JS;
       failed = true;
       event = failure;
@@ -144,7 +144,7 @@ EXPORT(dots_js_finish) int dots_js_finish(void) {
   if (failed) {
     event = failure;
   } else {
-    dtan_evt_reader_finish(&reader, &event);
+    dtan_reader_finish(&reader, &event);
   }
   return (int)event.type;
 }
@@ -185,7 +185,7 @@ EXPORT(dots_js_chunk_size) size_t dots_js_chunk_size(void) {
 /* Writing, and checking frames for the composer. */
 
 EXPORT(dots_js_writer_init) void dots_js_writer_init(void) {
-  dtan_evt_writer_init(&writer);
+  dtan_writer_init(&writer);
 }
 
 /* Keeps the state of the writer, to go back to it. */
@@ -193,12 +193,12 @@ EXPORT(dots_js_save) void dots_js_save(void) { saved = writer; }
 EXPORT(dots_js_restore) void dots_js_restore(void) { writer = saved; }
 
 /* Gives an event to the writer or the composer: the writer's status. */
-static int dots_js_put(int to, const struct dtan_evt_event *put) {
+static int dots_js_put(int to, const struct dtan_event *put) {
   if (to == DOTS_JS_TO_COMPOSER) {
-    dtan_evt_composer_apply(&composer, put);
-    return DTAN_EVT_WRITER_OK;
+    dtan_composer_apply(&composer, put);
+    return DTAN_WRITER_OK;
   }
-  result = dtan_evt_writer_put(&writer, put, output, sizeof output);
+  result = dtan_writer_put(&writer, put, output, sizeof output);
   return (int)result.status;
 }
 
@@ -206,9 +206,9 @@ static int dots_js_put(int to, const struct dtan_evt_event *put) {
 EXPORT(dots_js_put_header)
 int dots_js_put_header(double major, double minor, double update,
                        double columns, double rows, double frame_rate) {
-  struct dtan_evt_event put = DTAN_DETAIL_ZERO;
+  struct dtan_event put = DTAN_DETAIL_ZERO;
 
-  put.type = DTAN_EVT_EVENT_HEADER;
+  put.type = DTAN_EVENT_HEADER;
   put.header.version.major = (uint64_t)major;
   put.header.version.minor = (uint64_t)minor;
   put.header.version.update = (uint64_t)update;
@@ -220,18 +220,18 @@ int dots_js_put_header(double major, double minor, double update,
 }
 
 EXPORT(dots_js_put_frame) int dots_js_put_frame(int to, int clear) {
-  struct dtan_evt_event put = DTAN_DETAIL_ZERO;
+  struct dtan_event put = DTAN_DETAIL_ZERO;
 
-  put.type = DTAN_EVT_EVENT_FRAME;
+  put.type = DTAN_EVENT_FRAME;
   put.clear = clear != 0;
   return dots_js_put(to, &put);
 }
 
 EXPORT(dots_js_put_run)
 int dots_js_put_run(int to, int text, double x, double y, double count) {
-  struct dtan_evt_event put = DTAN_DETAIL_ZERO;
+  struct dtan_event put = DTAN_DETAIL_ZERO;
 
-  put.type = DTAN_EVT_EVENT_RUN;
+  put.type = DTAN_EVENT_RUN;
   put.run.text = text != 0;
   put.run.x = (uint64_t)x;
   put.run.y = (uint64_t)y;
@@ -241,9 +241,9 @@ int dots_js_put_run(int to, int text, double x, double y, double count) {
 
 /* Gives the first size octets of the input as a chunk. */
 EXPORT(dots_js_put_chunk) int dots_js_put_chunk(int to, size_t size) {
-  struct dtan_evt_event put = DTAN_DETAIL_ZERO;
+  struct dtan_event put = DTAN_DETAIL_ZERO;
 
-  put.type = DTAN_EVT_EVENT_CHUNK;
+  put.type = DTAN_EVENT_CHUNK;
   put.chunk.octets = input;
   put.chunk.size = size;
   return dots_js_put(to, &put);
@@ -251,9 +251,9 @@ EXPORT(dots_js_put_chunk) int dots_js_put_chunk(int to, size_t size) {
 
 /* Gives an event without members: the end of blocks, text or stream. */
 EXPORT(dots_js_put_end) int dots_js_put_end(int to, int type) {
-  struct dtan_evt_event put = DTAN_DETAIL_ZERO;
+  struct dtan_event put = DTAN_DETAIL_ZERO;
 
-  put.type = (enum dtan_evt_event_type)type;
+  put.type = (enum dtan_event_type)type;
   return dots_js_put(to, &put);
 }
 
@@ -294,8 +294,8 @@ EXPORT(dots_js_composer_init) int dots_js_composer_init(void) {
       return DOTS_JS_OUT_OF_MEMORY;
     }
   }
-  dtan_evt_composer_init(&composer, &header, (struct dtan_cell *)base,
-                         (size_t)count);
+  dtan_composer_init(&composer, &header, (struct dtan_cell *)base,
+                     (size_t)count);
   return 0;
 }
 

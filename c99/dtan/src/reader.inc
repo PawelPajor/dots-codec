@@ -16,16 +16,16 @@
 #include "utf8.inc"
 
 /** The tokens (Section 4.2). */
-enum dtan_detail_evt_token {
-  DTAN_DETAIL_EVT_CLEAR = 0x01,
-  DTAN_DETAIL_EVT_START_OF_RUN = 0x02,
-  DTAN_DETAIL_EVT_END_OF_BLOCKS = 0xFE,
-  DTAN_DETAIL_EVT_END_OF_TEXT = 0xFD,
-  DTAN_DETAIL_EVT_END_OF_STREAM = 0xFF
+enum dtan_detail_token {
+  DTAN_DETAIL_CLEAR = 0x01,
+  DTAN_DETAIL_START_OF_RUN = 0x02,
+  DTAN_DETAIL_END_OF_BLOCKS = 0xFE,
+  DTAN_DETAIL_END_OF_TEXT = 0xFD,
+  DTAN_DETAIL_END_OF_STREAM = 0xFF
 };
 
 /** The fourcc (Section 5). */
-static const unsigned char dtan_detail_evt_fourcc[4] = {0x64, 0x74, 0x61, 0x6E};
+static const unsigned char dtan_detail_fourcc[4] = {0x64, 0x74, 0x61, 0x6E};
 
 /**
  * Gives an error, from now on.
@@ -36,11 +36,11 @@ static const unsigned char dtan_detail_evt_fourcc[4] = {0x64, 0x74, 0x61, 0x6E};
  * @param[out] event the error
  * @return 0, the number of octets used
  */
-static size_t dtan_detail_evt_fail(struct dtan_detail_evt_reader_prv *prv,
-                                   enum dtan_code code, uint64_t offset,
-                                   struct dtan_evt_event *event) {
-  prv->state = DTAN_DETAIL_EVT_STATE_ERROR;
-  prv->error.type = DTAN_EVT_EVENT_ERROR;
+static size_t dtan_detail_fail(struct dtan_detail_reader_prv *prv,
+                               enum dtan_code code, uint64_t offset,
+                               struct dtan_event *event) {
+  prv->state = DTAN_DETAIL_STATE_ERROR;
+  prv->error.type = DTAN_EVENT_ERROR;
   prv->error.code = code;
   prv->error.offset = offset;
   *event = prv->error;
@@ -56,10 +56,10 @@ static size_t dtan_detail_evt_fail(struct dtan_detail_evt_reader_prv *prv,
  * @param[out] event the event
  * @return 1, the number of octets used
  */
-static size_t dtan_detail_evt_token(struct dtan_detail_evt_reader_prv *prv,
-                                    enum dtan_evt_event_type type,
-                                    enum dtan_detail_evt_state next,
-                                    struct dtan_evt_event *event) {
+static size_t dtan_detail_token(struct dtan_detail_reader_prv *prv,
+                                enum dtan_event_type type,
+                                enum dtan_detail_state next,
+                                struct dtan_event *event) {
   event->type = type;
   event->offset = prv->offset;
   prv->state = next;
@@ -73,10 +73,9 @@ static size_t dtan_detail_evt_token(struct dtan_detail_evt_reader_prv *prv,
  * @param prv the reader's state
  * @return the state
  */
-static enum dtan_detail_evt_state
-dtan_detail_evt_layer(const struct dtan_detail_evt_reader_prv *prv) {
-  return prv->run.head.text ? DTAN_DETAIL_EVT_STATE_TEXT
-                            : DTAN_DETAIL_EVT_STATE_BLOCKS;
+static enum dtan_detail_state
+dtan_detail_layer(const struct dtan_detail_reader_prv *prv) {
+  return prv->run.head.text ? DTAN_DETAIL_STATE_TEXT : DTAN_DETAIL_STATE_BLOCKS;
 }
 
 /**
@@ -87,15 +86,15 @@ dtan_detail_evt_layer(const struct dtan_detail_evt_reader_prv *prv) {
  * @param[out] event the event, if any
  * @return the number of octets used: at least 1, or 0 with an event
  */
-static size_t
-dtan_detail_evt_read_fourcc(struct dtan_detail_evt_reader_prv *prv,
-                            unsigned char octet, struct dtan_evt_event *event) {
-  if (octet != dtan_detail_evt_fourcc[prv->offset]) {
-    return dtan_detail_evt_fail(prv, DTAN_MALFORMED, prv->offset, event);
+static size_t dtan_detail_read_fourcc(struct dtan_detail_reader_prv *prv,
+                                      unsigned char octet,
+                                      struct dtan_event *event) {
+  if (octet != dtan_detail_fourcc[prv->offset]) {
+    return dtan_detail_fail(prv, DTAN_MALFORMED, prv->offset, event);
   }
-  prv->state = prv->offset + 1 == sizeof dtan_detail_evt_fourcc
-                   ? DTAN_DETAIL_EVT_STATE_MAJOR
-                   : DTAN_DETAIL_EVT_STATE_FOURCC;
+  prv->state = prv->offset + 1 == sizeof dtan_detail_fourcc
+                   ? DTAN_DETAIL_STATE_MAJOR
+                   : DTAN_DETAIL_STATE_FOURCC;
   ++prv->offset;
   return 1;
 }
@@ -108,104 +107,102 @@ dtan_detail_evt_read_fourcc(struct dtan_detail_evt_reader_prv *prv,
  * @param[out] event the event, if any
  * @return the number of octets used: at least 1, or 0 with an event
  */
-static size_t dtan_detail_evt_read_field(struct dtan_detail_evt_reader_prv *prv,
-                                         unsigned char octet,
-                                         struct dtan_evt_event *event) {
-  enum dtan_detail_evt_leb128_reader_result result =
-      dtan_detail_evt_leb128_read(&prv->leb128, octet, prv->offset);
+static size_t dtan_detail_read_field(struct dtan_detail_reader_prv *prv,
+                                     unsigned char octet,
+                                     struct dtan_event *event) {
+  enum dtan_detail_leb128_reader_result result =
+      dtan_detail_leb128_read(&prv->leb128, octet, prv->offset);
   uint64_t value = prv->leb128.value;
 
-  if (result == DTAN_DETAIL_EVT_LEB128_READER_MALFORMED) {
-    return dtan_detail_evt_fail(prv, DTAN_MALFORMED, prv->offset, event);
+  if (result == DTAN_DETAIL_LEB128_READER_MALFORMED) {
+    return dtan_detail_fail(prv, DTAN_MALFORMED, prv->offset, event);
   }
-  if (result == DTAN_DETAIL_EVT_LEB128_READER_TOO_LARGE) {
-    return dtan_detail_evt_fail(prv, DTAN_TOO_LARGE, prv->leb128.offset, event);
+  if (result == DTAN_DETAIL_LEB128_READER_TOO_LARGE) {
+    return dtan_detail_fail(prv, DTAN_TOO_LARGE, prv->leb128.offset, event);
   }
   ++prv->offset;
-  if (result == DTAN_DETAIL_EVT_LEB128_READER_MORE) {
+  if (result == DTAN_DETAIL_LEB128_READER_MORE) {
     return 1;
   }
   switch (prv->state) {
-  case DTAN_DETAIL_EVT_STATE_MAJOR:
+  case DTAN_DETAIL_STATE_MAJOR:
     if (value != DTAN_SPEC_MAJOR) {
-      return dtan_detail_evt_fail(prv, DTAN_UNSUPPORTED_VERSION,
-                                  prv->leb128.offset, event);
+      return dtan_detail_fail(prv, DTAN_UNSUPPORTED_VERSION, prv->leb128.offset,
+                              event);
     }
     prv->header.version.major = value;
-    prv->state = DTAN_DETAIL_EVT_STATE_MINOR;
+    prv->state = DTAN_DETAIL_STATE_MINOR;
     break;
-  case DTAN_DETAIL_EVT_STATE_MINOR:
+  case DTAN_DETAIL_STATE_MINOR:
     if (value != DTAN_SPEC_MINOR) {
-      return dtan_detail_evt_fail(prv, DTAN_UNSUPPORTED_VERSION,
-                                  prv->leb128.offset, event);
+      return dtan_detail_fail(prv, DTAN_UNSUPPORTED_VERSION, prv->leb128.offset,
+                              event);
     }
     prv->header.version.minor = value;
-    prv->state = DTAN_DETAIL_EVT_STATE_UPDATE;
+    prv->state = DTAN_DETAIL_STATE_UPDATE;
     break;
-  case DTAN_DETAIL_EVT_STATE_UPDATE:
+  case DTAN_DETAIL_STATE_UPDATE:
     prv->header.version.update = value;
-    prv->state = DTAN_DETAIL_EVT_STATE_COLUMNS;
+    prv->state = DTAN_DETAIL_STATE_COLUMNS;
     break;
-  case DTAN_DETAIL_EVT_STATE_COLUMNS:
+  case DTAN_DETAIL_STATE_COLUMNS:
     if (value == 0) {
-      return dtan_detail_evt_fail(prv, DTAN_INVALID_VALUE, prv->leb128.offset,
-                                  event);
+      return dtan_detail_fail(prv, DTAN_INVALID_VALUE, prv->leb128.offset,
+                              event);
     }
     prv->header.dimensions.x = value;
-    prv->state = DTAN_DETAIL_EVT_STATE_ROWS;
+    prv->state = DTAN_DETAIL_STATE_ROWS;
     break;
-  case DTAN_DETAIL_EVT_STATE_ROWS:
+  case DTAN_DETAIL_STATE_ROWS:
     if (value == 0) {
-      return dtan_detail_evt_fail(prv, DTAN_INVALID_VALUE, prv->leb128.offset,
-                                  event);
+      return dtan_detail_fail(prv, DTAN_INVALID_VALUE, prv->leb128.offset,
+                              event);
     }
     if (prv->header.dimensions.x > UINT64_MAX / value) {
-      return dtan_detail_evt_fail(prv, DTAN_TOO_LARGE, prv->leb128.offset,
-                                  event);
+      return dtan_detail_fail(prv, DTAN_TOO_LARGE, prv->leb128.offset, event);
     }
     prv->header.dimensions.y = value;
-    prv->state = DTAN_DETAIL_EVT_STATE_FRAME_RATE;
+    prv->state = DTAN_DETAIL_STATE_FRAME_RATE;
     break;
-  case DTAN_DETAIL_EVT_STATE_FRAME_RATE:
+  case DTAN_DETAIL_STATE_FRAME_RATE:
     prv->header.frame_rate = value;
-    prv->state = DTAN_DETAIL_EVT_STATE_FRAME;
-    event->type = DTAN_EVT_EVENT_HEADER;
+    prv->state = DTAN_DETAIL_STATE_FRAME;
+    event->type = DTAN_EVENT_HEADER;
     event->offset = 0;
     event->header = prv->header;
     break;
-  case DTAN_DETAIL_EVT_STATE_X:
+  case DTAN_DETAIL_STATE_X:
     if (value >= prv->header.dimensions.x) {
-      return dtan_detail_evt_fail(prv, DTAN_OUTSIDE_GRID, prv->leb128.offset,
-                                  event);
+      return dtan_detail_fail(prv, DTAN_OUTSIDE_GRID, prv->leb128.offset,
+                              event);
     }
     prv->run.head.x = value;
     prv->run.cells_left = prv->header.dimensions.x - value;
-    prv->state = DTAN_DETAIL_EVT_STATE_Y;
+    prv->state = DTAN_DETAIL_STATE_Y;
     break;
-  case DTAN_DETAIL_EVT_STATE_Y:
+  case DTAN_DETAIL_STATE_Y:
     if (value >= prv->header.dimensions.y) {
-      return dtan_detail_evt_fail(prv, DTAN_OUTSIDE_GRID, prv->leb128.offset,
-                                  event);
+      return dtan_detail_fail(prv, DTAN_OUTSIDE_GRID, prv->leb128.offset,
+                              event);
     }
     prv->run.head.y = value;
-    prv->state = DTAN_DETAIL_EVT_STATE_COUNT;
+    prv->state = DTAN_DETAIL_STATE_COUNT;
     break;
-  case DTAN_DETAIL_EVT_STATE_COUNT:
+  case DTAN_DETAIL_STATE_COUNT:
     prv->run.head.count = value;
     prv->run.data_left = value;
-    prv->state =
-        value == 0 ? dtan_detail_evt_layer(prv) : DTAN_DETAIL_EVT_STATE_DATA;
-    event->type = DTAN_EVT_EVENT_RUN;
+    prv->state = value == 0 ? dtan_detail_layer(prv) : DTAN_DETAIL_STATE_DATA;
+    event->type = DTAN_EVENT_RUN;
     event->offset = prv->run.offset;
     event->run = prv->run.head;
     break;
-  case DTAN_DETAIL_EVT_STATE_FOURCC:
-  case DTAN_DETAIL_EVT_STATE_FRAME:
-  case DTAN_DETAIL_EVT_STATE_BLOCKS:
-  case DTAN_DETAIL_EVT_STATE_TEXT:
-  case DTAN_DETAIL_EVT_STATE_DATA:
-  case DTAN_DETAIL_EVT_STATE_END:
-  case DTAN_DETAIL_EVT_STATE_ERROR:
+  case DTAN_DETAIL_STATE_FOURCC:
+  case DTAN_DETAIL_STATE_FRAME:
+  case DTAN_DETAIL_STATE_BLOCKS:
+  case DTAN_DETAIL_STATE_TEXT:
+  case DTAN_DETAIL_STATE_DATA:
+  case DTAN_DETAIL_STATE_END:
+  case DTAN_DETAIL_STATE_ERROR:
     break; /* not reached: no field */
   }
   return 1;
@@ -220,25 +217,24 @@ static size_t dtan_detail_evt_read_field(struct dtan_detail_evt_reader_prv *prv,
  * @param[out] event the event, if any
  * @return the number of octets used: at least 1, or 0 with an event
  */
-static size_t dtan_detail_evt_read_frame(struct dtan_detail_evt_reader_prv *prv,
-                                         unsigned char octet,
-                                         struct dtan_evt_event *event) {
-  if (octet == DTAN_DETAIL_EVT_END_OF_STREAM) {
-    return dtan_detail_evt_token(prv, DTAN_EVT_EVENT_END_OF_STREAM,
-                                 DTAN_DETAIL_EVT_STATE_END, event);
+static size_t dtan_detail_read_frame(struct dtan_detail_reader_prv *prv,
+                                     unsigned char octet,
+                                     struct dtan_event *event) {
+  if (octet == DTAN_DETAIL_END_OF_STREAM) {
+    return dtan_detail_token(prv, DTAN_EVENT_END_OF_STREAM,
+                             DTAN_DETAIL_STATE_END, event);
   }
-  if (octet == DTAN_DETAIL_EVT_CLEAR) {
+  if (octet == DTAN_DETAIL_CLEAR) {
     event->clear = true;
-    return dtan_detail_evt_token(prv, DTAN_EVT_EVENT_FRAME,
-                                 DTAN_DETAIL_EVT_STATE_BLOCKS, event);
+    return dtan_detail_token(prv, DTAN_EVENT_FRAME, DTAN_DETAIL_STATE_BLOCKS,
+                             event);
   }
-  if (octet != DTAN_DETAIL_EVT_START_OF_RUN &&
-      octet != DTAN_DETAIL_EVT_END_OF_BLOCKS) {
-    return dtan_detail_evt_fail(prv, DTAN_MALFORMED, prv->offset, event);
+  if (octet != DTAN_DETAIL_START_OF_RUN && octet != DTAN_DETAIL_END_OF_BLOCKS) {
+    return dtan_detail_fail(prv, DTAN_MALFORMED, prv->offset, event);
   }
-  event->type = DTAN_EVT_EVENT_FRAME;
+  event->type = DTAN_EVENT_FRAME;
   event->offset = prv->offset;
-  prv->state = DTAN_DETAIL_EVT_STATE_BLOCKS;
+  prv->state = DTAN_DETAIL_STATE_BLOCKS;
   return 0;
 }
 
@@ -250,27 +246,27 @@ static size_t dtan_detail_evt_read_frame(struct dtan_detail_evt_reader_prv *prv,
  * @param[out] event the event, if any
  * @return the number of octets used: at least 1, or 0 with an event
  */
-static size_t dtan_detail_evt_read_layer(struct dtan_detail_evt_reader_prv *prv,
-                                         unsigned char octet,
-                                         struct dtan_evt_event *event) {
-  bool text = prv->state == DTAN_DETAIL_EVT_STATE_TEXT;
+static size_t dtan_detail_read_layer(struct dtan_detail_reader_prv *prv,
+                                     unsigned char octet,
+                                     struct dtan_event *event) {
+  bool text = prv->state == DTAN_DETAIL_STATE_TEXT;
 
-  if (octet == DTAN_DETAIL_EVT_START_OF_RUN) {
+  if (octet == DTAN_DETAIL_START_OF_RUN) {
     prv->run.head.text = text;
     prv->run.offset = prv->offset;
-    prv->state = DTAN_DETAIL_EVT_STATE_X;
+    prv->state = DTAN_DETAIL_STATE_X;
     ++prv->offset;
     return 1;
   }
-  if (!text && octet == DTAN_DETAIL_EVT_END_OF_BLOCKS) {
-    return dtan_detail_evt_token(prv, DTAN_EVT_EVENT_END_OF_BLOCKS,
-                                 DTAN_DETAIL_EVT_STATE_TEXT, event);
+  if (!text && octet == DTAN_DETAIL_END_OF_BLOCKS) {
+    return dtan_detail_token(prv, DTAN_EVENT_END_OF_BLOCKS,
+                             DTAN_DETAIL_STATE_TEXT, event);
   }
-  if (text && octet == DTAN_DETAIL_EVT_END_OF_TEXT) {
-    return dtan_detail_evt_token(prv, DTAN_EVT_EVENT_END_OF_TEXT,
-                                 DTAN_DETAIL_EVT_STATE_FRAME, event);
+  if (text && octet == DTAN_DETAIL_END_OF_TEXT) {
+    return dtan_detail_token(prv, DTAN_EVENT_END_OF_TEXT,
+                             DTAN_DETAIL_STATE_FRAME, event);
   }
-  return dtan_detail_evt_fail(prv, DTAN_MALFORMED, prv->offset, event);
+  return dtan_detail_fail(prv, DTAN_MALFORMED, prv->offset, event);
 }
 
 /**
@@ -283,27 +279,26 @@ static size_t dtan_detail_evt_read_layer(struct dtan_detail_evt_reader_prv *prv,
  * @param[out] event the event, if any
  * @return the number of octets used: at least 1, or 0 with an event
  */
-static size_t
-dtan_detail_evt_read_blocks(struct dtan_detail_evt_reader_prv *prv,
-                            const unsigned char *data, size_t size,
-                            struct dtan_evt_event *event) {
+static size_t dtan_detail_read_blocks(struct dtan_detail_reader_prv *prv,
+                                      const unsigned char *data, size_t size,
+                                      struct dtan_event *event) {
   uint64_t limit = prv->run.data_left < prv->run.cells_left
                        ? prv->run.data_left
                        : prv->run.cells_left;
   size_t used = limit < size ? (size_t)limit : size;
 
   if (limit == 0) {
-    return dtan_detail_evt_fail(prv, DTAN_OUTSIDE_GRID, prv->offset, event);
+    return dtan_detail_fail(prv, DTAN_OUTSIDE_GRID, prv->offset, event);
   }
-  event->type = DTAN_EVT_EVENT_CHUNK;
+  event->type = DTAN_EVENT_CHUNK;
   event->offset = prv->offset;
   event->chunk.octets = data;
   event->chunk.size = used;
   prv->run.data_left -= used;
   prv->run.cells_left -= used;
   prv->offset += used;
-  prv->state = prv->run.data_left == 0 ? dtan_detail_evt_layer(prv)
-                                       : DTAN_DETAIL_EVT_STATE_DATA;
+  prv->state =
+      prv->run.data_left == 0 ? dtan_detail_layer(prv) : DTAN_DETAIL_STATE_DATA;
   return used;
 }
 
@@ -320,9 +315,9 @@ dtan_detail_evt_read_blocks(struct dtan_detail_evt_reader_prv *prv,
  * @param[out] event the event, if any
  * @return the number of octets used: at least 1, or 0 with an event
  */
-static size_t dtan_detail_evt_read_text(struct dtan_detail_evt_reader_prv *prv,
-                                        const unsigned char *data, size_t size,
-                                        struct dtan_evt_event *event) {
+static size_t dtan_detail_read_text(struct dtan_detail_reader_prv *prv,
+                                    const unsigned char *data, size_t size,
+                                    struct dtan_event *event) {
   size_t end = prv->run.data_left < size ? (size_t)prv->run.data_left : size;
   bool carried = prv->utf8.size < prv->utf8.length;
   uint64_t start = prv->offset;
@@ -331,19 +326,18 @@ static size_t dtan_detail_evt_read_text(struct dtan_detail_evt_reader_prv *prv,
   enum dtan_code code = DTAN_OK;
 
   while (used < end && code == DTAN_OK) {
-    enum dtan_detail_evt_utf8_result result =
-        dtan_detail_evt_utf8_push(&prv->utf8, data[used], prv->offset);
+    enum dtan_detail_utf8_result result =
+        dtan_detail_utf8_push(&prv->utf8, data[used], prv->offset);
 
-    if (result == DTAN_DETAIL_EVT_UTF8_INVALID) {
+    if (result == DTAN_DETAIL_UTF8_INVALID) {
       code = DTAN_INVALID_TEXT;
-    } else if (result == DTAN_DETAIL_EVT_UTF8_DONE &&
-               prv->run.cells_left == 0) {
+    } else if (result == DTAN_DETAIL_UTF8_DONE && prv->run.cells_left == 0) {
       code = DTAN_OUTSIDE_GRID;
     } else {
       ++used;
       ++prv->offset;
       --prv->run.data_left;
-      if (result == DTAN_DETAIL_EVT_UTF8_DONE) {
+      if (result == DTAN_DETAIL_UTF8_DONE) {
         --prv->run.cells_left;
         whole = used;
         if (carried) {
@@ -357,7 +351,7 @@ static size_t dtan_detail_evt_read_text(struct dtan_detail_evt_reader_prv *prv,
     code = DTAN_INVALID_TEXT; /* the run ends inside a sequence */
   }
   if (code != DTAN_OK && whole == 0) {
-    return dtan_detail_evt_fail(prv, code, prv->utf8.offset, event);
+    return dtan_detail_fail(prv, code, prv->utf8.offset, event);
   }
   if (code != DTAN_OK) { /* the next call reads the rest again */
     prv->offset = start + whole;
@@ -366,12 +360,12 @@ static size_t dtan_detail_evt_read_text(struct dtan_detail_evt_reader_prv *prv,
     prv->utf8.length = 0;
     used = whole;
   }
-  prv->state = prv->run.data_left == 0 ? dtan_detail_evt_layer(prv)
-                                       : DTAN_DETAIL_EVT_STATE_DATA;
+  prv->state =
+      prv->run.data_left == 0 ? dtan_detail_layer(prv) : DTAN_DETAIL_STATE_DATA;
   if (whole == 0) {
     return used; /* no event: a sequence goes on past the input */
   }
-  event->type = DTAN_EVT_EVENT_CHUNK;
+  event->type = DTAN_EVENT_CHUNK;
   if (carried) {
     event->offset = prv->utf8.offset;
     event->chunk.octets = prv->utf8.octets;
@@ -384,85 +378,82 @@ static size_t dtan_detail_evt_read_text(struct dtan_detail_evt_reader_prv *prv,
   return used;
 }
 
-void dtan_evt_reader_init(struct dtan_evt_reader *reader) {
-  static const struct dtan_evt_reader initial = DTAN_DETAIL_ZERO;
+void dtan_reader_init(struct dtan_reader *reader) {
+  static const struct dtan_reader initial = DTAN_DETAIL_ZERO;
 
   *reader = initial;
 }
 
-size_t dtan_evt_reader_feed(struct dtan_evt_reader *reader,
-                            const unsigned char *data, size_t size,
-                            struct dtan_evt_event *event) {
-  static const struct dtan_evt_event none = DTAN_DETAIL_ZERO;
-  struct dtan_detail_evt_reader_prv *prv = &reader->prv;
+size_t dtan_reader_feed(struct dtan_reader *reader, const unsigned char *data,
+                        size_t size, struct dtan_event *event) {
+  static const struct dtan_event none = DTAN_DETAIL_ZERO;
+  struct dtan_detail_reader_prv *prv = &reader->prv;
   size_t used = 0;
 
-  if (prv->state == DTAN_DETAIL_EVT_STATE_ERROR) {
+  if (prv->state == DTAN_DETAIL_STATE_ERROR) {
     *event = prv->error;
     return 0;
   }
   *event = none;
-  if (prv->state == DTAN_DETAIL_EVT_STATE_END) {
+  if (prv->state == DTAN_DETAIL_STATE_END) {
     return size; /* STR-2 */
   }
-  while (used < size && event->type == DTAN_EVT_EVENT_NONE) {
+  while (used < size && event->type == DTAN_EVENT_NONE) {
     unsigned char octet = data[used];
 
     switch (prv->state) {
-    case DTAN_DETAIL_EVT_STATE_FOURCC:
-      used += dtan_detail_evt_read_fourcc(prv, octet, event);
+    case DTAN_DETAIL_STATE_FOURCC:
+      used += dtan_detail_read_fourcc(prv, octet, event);
       break;
-    case DTAN_DETAIL_EVT_STATE_MAJOR:
-    case DTAN_DETAIL_EVT_STATE_MINOR:
-    case DTAN_DETAIL_EVT_STATE_UPDATE:
-    case DTAN_DETAIL_EVT_STATE_COLUMNS:
-    case DTAN_DETAIL_EVT_STATE_ROWS:
-    case DTAN_DETAIL_EVT_STATE_FRAME_RATE:
-    case DTAN_DETAIL_EVT_STATE_X:
-    case DTAN_DETAIL_EVT_STATE_Y:
-    case DTAN_DETAIL_EVT_STATE_COUNT:
-      used += dtan_detail_evt_read_field(prv, octet, event);
+    case DTAN_DETAIL_STATE_MAJOR:
+    case DTAN_DETAIL_STATE_MINOR:
+    case DTAN_DETAIL_STATE_UPDATE:
+    case DTAN_DETAIL_STATE_COLUMNS:
+    case DTAN_DETAIL_STATE_ROWS:
+    case DTAN_DETAIL_STATE_FRAME_RATE:
+    case DTAN_DETAIL_STATE_X:
+    case DTAN_DETAIL_STATE_Y:
+    case DTAN_DETAIL_STATE_COUNT:
+      used += dtan_detail_read_field(prv, octet, event);
       break;
-    case DTAN_DETAIL_EVT_STATE_FRAME:
-      used += dtan_detail_evt_read_frame(prv, octet, event);
+    case DTAN_DETAIL_STATE_FRAME:
+      used += dtan_detail_read_frame(prv, octet, event);
       break;
-    case DTAN_DETAIL_EVT_STATE_BLOCKS:
-    case DTAN_DETAIL_EVT_STATE_TEXT:
-      used += dtan_detail_evt_read_layer(prv, octet, event);
+    case DTAN_DETAIL_STATE_BLOCKS:
+    case DTAN_DETAIL_STATE_TEXT:
+      used += dtan_detail_read_layer(prv, octet, event);
       break;
-    case DTAN_DETAIL_EVT_STATE_DATA:
+    case DTAN_DETAIL_STATE_DATA:
       if (prv->run.head.text) {
-        used += dtan_detail_evt_read_text(prv, data + used, size - used, event);
+        used += dtan_detail_read_text(prv, data + used, size - used, event);
       } else {
-        used +=
-            dtan_detail_evt_read_blocks(prv, data + used, size - used, event);
+        used += dtan_detail_read_blocks(prv, data + used, size - used, event);
       }
       break;
-    case DTAN_DETAIL_EVT_STATE_END:
-    case DTAN_DETAIL_EVT_STATE_ERROR:
+    case DTAN_DETAIL_STATE_END:
+    case DTAN_DETAIL_STATE_ERROR:
       break; /* not reached: an event ends the loop */
     }
   }
   return used;
 }
 
-void dtan_evt_reader_finish(struct dtan_evt_reader *reader,
-                            struct dtan_evt_event *event) {
-  static const struct dtan_evt_event none = DTAN_DETAIL_ZERO;
-  struct dtan_detail_evt_reader_prv *prv = &reader->prv;
+void dtan_reader_finish(struct dtan_reader *reader, struct dtan_event *event) {
+  static const struct dtan_event none = DTAN_DETAIL_ZERO;
+  struct dtan_detail_reader_prv *prv = &reader->prv;
 
-  if (prv->state == DTAN_DETAIL_EVT_STATE_ERROR) {
+  if (prv->state == DTAN_DETAIL_STATE_ERROR) {
     *event = prv->error;
     return;
   }
   *event = none;
-  if (prv->state == DTAN_DETAIL_EVT_STATE_END) {
-    event->type = DTAN_EVT_EVENT_END_OF_STREAM;
+  if (prv->state == DTAN_DETAIL_STATE_END) {
+    event->type = DTAN_EVENT_END_OF_STREAM;
     event->offset = prv->offset - 1; /* the end-of-stream token */
     return;
   }
-  event->type = DTAN_EVT_EVENT_ERROR;
-  if (prv->state == DTAN_DETAIL_EVT_STATE_DATA && prv->run.head.text &&
+  event->type = DTAN_EVENT_ERROR;
+  if (prv->state == DTAN_DETAIL_STATE_DATA && prv->run.head.text &&
       prv->utf8.size < prv->utf8.length) {
     /* ERR-5: the run, cut short, ends inside a sequence (DEC-3). */
     event->code = DTAN_INVALID_TEXT;

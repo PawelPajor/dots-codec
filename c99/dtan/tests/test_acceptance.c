@@ -50,15 +50,15 @@ static const char *name(int code) {
 
 static const char *writer_status_name(int status) {
   switch (status) {
-  case DTAN_EVT_WRITER_OK:
+  case DTAN_WRITER_OK:
     return "OK";
-  case DTAN_EVT_WRITER_ILL_FORMED:
+  case DTAN_WRITER_ILL_FORMED:
     return "ILL_FORMED";
-  case DTAN_EVT_WRITER_OUT_OF_ORDER:
+  case DTAN_WRITER_OUT_OF_ORDER:
     return "OUT_OF_ORDER";
-  case DTAN_EVT_WRITER_PAST_COUNT:
+  case DTAN_WRITER_PAST_COUNT:
     return "PAST_COUNT";
-  case DTAN_EVT_WRITER_NO_SPACE:
+  case DTAN_WRITER_NO_SPACE:
     return "NO_SPACE";
   }
   return "an unknown status";
@@ -288,23 +288,22 @@ static const char *read_surface(const char *path, struct surface *surface) {
 struct written {
   unsigned char octets[MAX_OCTETS];
   size_t size;
-  struct dtan_evt_writer_result refusal; /* the first, if status is not OK */
+  struct dtan_writer_result refusal; /* the first, if status is not OK */
 };
 
 /* Writes an event of the reader, until the writer refuses one. */
-static void write_event(struct dtan_evt_writer *writer,
-                        const struct dtan_evt_event *event,
+static void write_event(struct dtan_writer *writer,
+                        const struct dtan_event *event,
                         struct written *written) {
-  unsigned char out[DTAN_EVT_WRITER_MAX];
+  unsigned char out[DTAN_WRITER_MAX];
 
-  if (event->type == DTAN_EVT_EVENT_NONE ||
-      event->type == DTAN_EVT_EVENT_ERROR ||
-      written->refusal.status != DTAN_EVT_WRITER_OK) {
+  if (event->type == DTAN_EVENT_NONE || event->type == DTAN_EVENT_ERROR ||
+      written->refusal.status != DTAN_WRITER_OK) {
     return;
   }
-  written->refusal = dtan_evt_writer_put(writer, event, out, sizeof out);
+  written->refusal = dtan_writer_put(writer, event, out, sizeof out);
   if (written->refusal.size > sizeof written->octets - written->size) {
-    written->refusal.status = DTAN_EVT_WRITER_NO_SPACE; /* of this test */
+    written->refusal.status = DTAN_WRITER_NO_SPACE; /* of this test */
     return;
   }
   if (written->refusal.size > 0) {
@@ -316,20 +315,20 @@ static void write_event(struct dtan_evt_writer *writer,
 
 /*
  * Reads a stream in chunks of the given size, composes its frames and
- * writes its events. Gives the result of dtan_evt_reader_finish, the header
+ * writes its events. Gives the result of dtan_reader_finish, the header
  * if the reader gave one, the surface of each frame and the stream
  * written. Returns false if the reader used no input and gave no event.
  */
 static bool read_in_chunks(const unsigned char *octets, size_t size,
-                           size_t chunk, struct dtan_evt_event *result,
+                           size_t chunk, struct dtan_event *result,
                            struct dtan_header *header, bool *has_header,
                            struct surface *surface, struct written *written) {
-  static const struct dtan_evt_writer_result ok = {DTAN_EVT_WRITER_OK, DTAN_OK,
-                                                   NULL, 0};
+  static const struct dtan_writer_result ok = {DTAN_WRITER_OK, DTAN_OK, NULL,
+                                               0};
   static struct dtan_cell cells[MAX_CELLS];
-  struct dtan_evt_reader reader;
-  struct dtan_evt_writer writer;
-  struct dtan_evt_composer composer;
+  struct dtan_reader reader;
+  struct dtan_writer writer;
+  struct dtan_composer composer;
   bool composing = false;
   size_t at = 0;
 
@@ -338,39 +337,38 @@ static bool read_in_chunks(const unsigned char *octets, size_t size,
   surface->too_large = false;
   written->size = 0;
   written->refusal = ok;
-  dtan_evt_reader_init(&reader);
-  dtan_evt_writer_init(&writer);
+  dtan_reader_init(&reader);
+  dtan_writer_init(&writer);
   while (at < size) {
     size_t end = at + chunk < size ? at + chunk : size;
 
     while (at < end) {
-      struct dtan_evt_event event;
-      size_t used =
-          dtan_evt_reader_feed(&reader, octets + at, end - at, &event);
+      struct dtan_event event;
+      size_t used = dtan_reader_feed(&reader, octets + at, end - at, &event);
 
-      if (used > end - at || (used == 0 && event.type == DTAN_EVT_EVENT_NONE)) {
+      if (used > end - at || (used == 0 && event.type == DTAN_EVENT_NONE)) {
         return false;
       }
       write_event(&writer, &event, written);
-      if (event.type == DTAN_EVT_EVENT_HEADER) {
+      if (event.type == DTAN_EVENT_HEADER) {
         *header = event.header;
         *has_header = true;
-        composing = dtan_evt_composer_init(&composer, header, cells, MAX_CELLS);
+        composing = dtan_composer_init(&composer, header, cells, MAX_CELLS);
         surface->too_large = !composing;
       } else if (composing) {
-        dtan_evt_composer_apply(&composer, &event);
-        if (event.type == DTAN_EVT_EVENT_END_OF_TEXT) {
+        dtan_composer_apply(&composer, &event);
+        if (event.type == DTAN_EVENT_END_OF_TEXT) {
           add_frame(surface, cells, header);
         }
       }
-      if (event.type == DTAN_EVT_EVENT_ERROR) {
+      if (event.type == DTAN_EVENT_ERROR) {
         at = size;
         break;
       }
       at += used;
     }
   }
-  dtan_evt_reader_finish(&reader, result);
+  dtan_reader_finish(&reader, result);
   return true;
 }
 
@@ -408,7 +406,7 @@ TEST acceptance(const char *name_of_case) {
   ASSERTm("the stream is too long for this test", size <= MAX_OCTETS);
 
   for (chunk = 1; chunk <= size; ++chunk) {
-    struct dtan_evt_event result;
+    struct dtan_event result;
     struct dtan_header header;
     bool has_header;
 
@@ -417,12 +415,12 @@ TEST acceptance(const char *name_of_case) {
             read_in_chunks(stream, size, chunk, &result, &header, &has_header,
                            &surface, &written));
     ASSERTm("finishing gave neither the end of the stream nor an error",
-            result.type == DTAN_EVT_EVENT_END_OF_STREAM ||
-                result.type == DTAN_EVT_EVENT_ERROR);
+            result.type == DTAN_EVENT_END_OF_STREAM ||
+                result.type == DTAN_EVENT_ERROR);
     if (accept) {
-      ASSERT_ENUM_EQm(
-          message, DTAN_OK,
-          result.type == DTAN_EVT_EVENT_ERROR ? result.code : DTAN_OK, name);
+      ASSERT_ENUM_EQm(message, DTAN_OK,
+                      result.type == DTAN_EVENT_ERROR ? result.code : DTAN_OK,
+                      name);
       ASSERTm("no header event", has_header);
       ASSERT_U64("major", expected.header.version.major, header.version.major);
       ASSERT_U64("minor", expected.header.version.minor, header.version.minor);
@@ -437,14 +435,14 @@ TEST acceptance(const char *name_of_case) {
               surface.size == expected_surface.size &&
                   memcmp(surface.points, expected_surface.points,
                          surface.size * sizeof surface.points[0]) == 0);
-      ASSERT_ENUM_EQm("the writer refused an event", DTAN_EVT_WRITER_OK,
+      ASSERT_ENUM_EQm("the writer refused an event", DTAN_WRITER_OK,
                       written.refusal.status, writer_status_name);
       ASSERTm("the stream written differs",
               written.size == result.offset + 1 &&
                   memcmp(written.octets, stream, written.size) == 0);
     } else {
       ASSERTm("a reject case read without an error",
-              result.type == DTAN_EVT_EVENT_ERROR);
+              result.type == DTAN_EVENT_ERROR);
       ASSERT_ENUM_EQm(message, expected.code, result.code, name);
       ASSERT_U64(message, expected.offset, result.offset);
     }

@@ -12,16 +12,15 @@
  * compile as C++11 and later too.
  *
  * The interface reads and writes a stream event by event and allocates
- * nothing. Names of the event interface start with `dtan_evt_`, others
- * with `dtan_`. Macros and constants are in capitals: `DTAN_EVT_`,
- * `DTAN_`.
+ * nothing. Its names start with `dtan_`; macros and constants, in
+ * capitals, with `DTAN_`.
  *
- * Names of the implementation start with `dtan_detail_evt_` or
- * `dtan_detail_`, and in capitals likewise.
- * They are not part of the interface, and may change at any time.
+ * Names of the implementation start with `dtan_detail_`, and in
+ * capitals likewise. They are not part of the interface, and may change
+ * at any time.
  *
- * The private state of a struct `dtan_evt_x` is its member `prv`, of
- * type `struct dtan_detail_evt_x_prv`.
+ * The private state of a struct `dtan_x` is its member `prv`, of
+ * type `struct dtan_detail_x_prv`.
  */
 
 /**

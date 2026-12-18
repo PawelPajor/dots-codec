@@ -18,7 +18,7 @@
 
 /* The state of the grid, and what is printed of it. */
 struct player {
-  struct dtan_evt_composer composer;
+  struct dtan_composer composer;
   struct dtan_cell *cells; /* free them with free */
   size_t columns;
   size_t rows;
@@ -61,7 +61,7 @@ static bool player_start(struct player *player,
     fputs("out of memory\n", stderr);
     return false;
   }
-  dtan_evt_composer_init(&player->composer, header, player->cells, count);
+  dtan_composer_init(&player->composer, header, player->cells, count);
   return true;
 }
 
@@ -93,22 +93,21 @@ static void player_print(struct player *player) {
 enum next { NEXT_MORE, NEXT_DONE, NEXT_FAIL };
 
 /* Handles an event of the reader. */
-static enum next handle(struct player *player,
-                        const struct dtan_evt_event *event) {
+static enum next handle(struct player *player, const struct dtan_event *event) {
   switch (event->type) {
-  case DTAN_EVT_EVENT_NONE:
+  case DTAN_EVENT_NONE:
     return NEXT_MORE;
-  case DTAN_EVT_EVENT_HEADER:
+  case DTAN_EVENT_HEADER:
     return player_start(player, &event->header) ? NEXT_MORE : NEXT_FAIL;
-  case DTAN_EVT_EVENT_END_OF_STREAM:
+  case DTAN_EVENT_END_OF_STREAM:
     return NEXT_DONE;
-  case DTAN_EVT_EVENT_ERROR:
+  case DTAN_EVENT_ERROR:
     fprintf(stderr, "ill-formed: %s at offset %llu\n",
             dtan_code_name(event->code), (unsigned long long)event->offset);
     return NEXT_FAIL;
   default:
-    dtan_evt_composer_apply(&player->composer, event);
-    if (event->type == DTAN_EVT_EVENT_END_OF_TEXT) {
+    dtan_composer_apply(&player->composer, event);
+    if (event->type == DTAN_EVENT_END_OF_TEXT) {
       player_print(player);
     }
     return NEXT_MORE;
@@ -117,8 +116,8 @@ static enum next handle(struct player *player,
 
 int main(int argc, char **argv) {
   unsigned char buffer[4096];
-  struct dtan_evt_reader reader;
-  struct dtan_evt_event event;
+  struct dtan_reader reader;
+  struct dtan_event event;
   struct player player;
   enum next next = NEXT_MORE;
   FILE *file;
@@ -133,7 +132,7 @@ int main(int argc, char **argv) {
     return EXIT_FAILURE;
   }
   memset(&player, 0, sizeof player); /* no cells before the header */
-  dtan_evt_reader_init(&reader);
+  dtan_reader_init(&reader);
 
   /* Feed the file in buffers, an event per call, up to its end. */
   while (next == NEXT_MORE) {
@@ -146,12 +145,12 @@ int main(int argc, char **argv) {
         next = NEXT_FAIL;
         break;
       }
-      dtan_evt_reader_finish(&reader, &event);
+      dtan_reader_finish(&reader, &event);
       next = handle(&player, &event);
       break;
     }
     while (size > 0 && next == NEXT_MORE) {
-      size_t used = dtan_evt_reader_feed(&reader, data, size, &event);
+      size_t used = dtan_reader_feed(&reader, data, size, &event);
 
       data += used;
       size -= used;

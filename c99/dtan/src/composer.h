@@ -26,15 +26,15 @@
  * otherwise its block, which dtan_braille can show.
  *
  * @code
- * struct dtan_evt_composer composer;
+ * struct dtan_composer composer;
  *
- * on DTAN_EVT_EVENT_HEADER:
- *   if (!dtan_evt_composer_init(&composer, &event.header, cells, count)) {
+ * on DTAN_EVENT_HEADER:
+ *   if (!dtan_composer_init(&composer, &event.header, cells, count)) {
  *     ... the grid has more cells than count ...
  *   }
  * on any other event:
- *   dtan_evt_composer_apply(&composer, &event);
- * on DTAN_EVT_EVENT_END_OF_TEXT:
+ *   dtan_composer_apply(&composer, &event);
+ * on DTAN_EVENT_END_OF_TEXT:
  *   ... cells hold the state left by the frame ...
  * @endcode
  *
@@ -48,7 +48,7 @@ struct dtan_cell {
 };
 
 /** The state of a composer: private, it may change at any time. */
-struct dtan_detail_evt_composer_prv {
+struct dtan_detail_composer_prv {
   struct dtan_cell *cells;
   size_t columns;
   size_t rows;
@@ -57,8 +57,8 @@ struct dtan_detail_evt_composer_prv {
 };
 
 /** A composer. */
-struct dtan_evt_composer {
-  struct dtan_detail_evt_composer_prv prv; /**< private */
+struct dtan_composer {
+  struct dtan_detail_composer_prv prv; /**< private */
 };
 
 /**
@@ -70,20 +70,20 @@ struct dtan_evt_composer {
  * @param count the number of cells at cells
  * @return true, or false if count is less than columns * rows
  */
-bool dtan_evt_composer_init(struct dtan_evt_composer *composer,
-                            const struct dtan_header *header,
-                            struct dtan_cell *cells, size_t count);
+bool dtan_composer_init(struct dtan_composer *composer,
+                        const struct dtan_header *header,
+                        struct dtan_cell *cells, size_t count);
 
 /**
  * Applies an event of the reader that read the header given to
- * dtan_evt_composer_init. A frame with a clear and a chunk change the
+ * dtan_composer_init. A frame with a clear and a chunk change the
  * state, a run says where its chunks go, other events do nothing.
  *
  * @param composer the composer
  * @param event the event
  */
-void dtan_evt_composer_apply(struct dtan_evt_composer *composer,
-                             const struct dtan_evt_event *event);
+void dtan_composer_apply(struct dtan_composer *composer,
+                         const struct dtan_event *event);
 
 /**
  * The Braille pattern of a block (Section 5 of dtan/content.md).

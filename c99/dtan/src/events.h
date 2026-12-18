@@ -27,25 +27,25 @@
  */
 
 /** The type of an event. */
-enum dtan_evt_event_type {
+enum dtan_event_type {
   /** no event */
-  DTAN_EVT_EVENT_NONE,
+  DTAN_EVENT_NONE,
   /** the header: event.header */
-  DTAN_EVT_EVENT_HEADER,
+  DTAN_EVENT_HEADER,
   /** the start of a frame: event.clear */
-  DTAN_EVT_EVENT_FRAME,
+  DTAN_EVENT_FRAME,
   /** the start of a run: event.run */
-  DTAN_EVT_EVENT_RUN,
+  DTAN_EVENT_RUN,
   /** octets of the current run: event.chunk */
-  DTAN_EVT_EVENT_CHUNK,
+  DTAN_EVENT_CHUNK,
   /** the end of the block layer */
-  DTAN_EVT_EVENT_END_OF_BLOCKS,
+  DTAN_EVENT_END_OF_BLOCKS,
   /** the end of the text layer and the frame */
-  DTAN_EVT_EVENT_END_OF_TEXT,
+  DTAN_EVENT_END_OF_TEXT,
   /** the end of the stream */
-  DTAN_EVT_EVENT_END_OF_STREAM,
+  DTAN_EVENT_END_OF_STREAM,
   /** an error: event.code */
-  DTAN_EVT_EVENT_ERROR
+  DTAN_EVENT_ERROR
 };
 
 /** A version (Section 4.3). */
@@ -73,7 +73,7 @@ struct dtan_header {
 };
 
 /** The start of a run. */
-struct dtan_evt_run {
+struct dtan_run {
   bool text; /**< in the text layer, else in the block layer */
   uint64_t x;
   uint64_t y;
@@ -81,20 +81,20 @@ struct dtan_evt_run {
 };
 
 /** A piece of the data of the current run. */
-struct dtan_evt_chunk {
+struct dtan_chunk {
   const unsigned char *octets;
   size_t size;
 };
 
 /** An event. Its type says which members hold it. */
-struct dtan_evt_event {
-  enum dtan_evt_event_type type;
+struct dtan_event {
+  enum dtan_event_type type;
   uint64_t offset; /**< the offset of the event, or of the error */
   enum dtan_code code;
   bool clear; /**< the frame starts with a clear */
   struct dtan_header header;
-  struct dtan_evt_run run;
-  struct dtan_evt_chunk chunk;
+  struct dtan_run run;
+  struct dtan_chunk chunk;
 };
 
 /** @} */
