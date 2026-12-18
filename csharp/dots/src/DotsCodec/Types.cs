@@ -3,7 +3,6 @@
 
 using System;
 using System.Collections.Immutable;
-using System.Text;
 
 namespace Dots;
 
@@ -54,7 +53,7 @@ public readonly record struct DotsVersion(ulong Major, ulong Minor, ulong Update
     public static bool operator >=(DotsVersion left, DotsVersion right) => left.CompareTo(right) >= 0;
 
     /// <summary>The version as <c>major.minor.update</c>.</summary>
-    /// <returns>For example <c>0.2.0</c>.</returns>
+    /// <returns>For example <c>0.3.0</c>.</returns>
     public override string ToString() => $"{Major}.{Minor}.{Update}";
 }
 
@@ -71,11 +70,8 @@ public sealed record Header
     /// it is read.</summary>
     public required ulong FrameRate { get; init; }
 
-    /// <summary>Whether text layers may hold runs.</summary>
-    public required bool ContainsText { get; init; }
-
-    /// <summary>The <c>dots-version</c>, 0.2.0 by default.</summary>
-    public DotsVersion Version { get; init; } = new(0, 2, 0);
+    /// <summary>The <c>dots-version</c>, 0.3.0 by default.</summary>
+    public DotsVersion Version { get; init; } = new(0, 3, 0);
 }
 
 /// <summary>A cell of the grid: <c>X</c> is its column and <c>Y</c> its row,
@@ -84,27 +80,13 @@ public sealed record Header
 /// <param name="Y">The row.</param>
 public readonly record struct Position(ulong X, ulong Y);
 
-/// <summary>A run of the block layer: one block per octet, from
-/// <paramref name="Position"/> to the right.</summary>
+/// <summary>A run: one block per octet, from <paramref name="Position"/>
+/// to the right.</summary>
 /// <param name="Position">The cell of the first block.</param>
 /// <param name="Blocks">The blocks.</param>
-public sealed record BlockRun(Position Position, ImmutableArray<byte> Blocks);
+public sealed record Run(Position Position, ImmutableArray<byte> Blocks);
 
-/// <summary>A run of the text layer: one character per Unicode scalar
-/// value, from <paramref name="Position"/> to the right. U+0000 removes
-/// the character of its cell.</summary>
-/// <param name="Position">The cell of the first character.</param>
-/// <param name="Text">The characters.</param>
-public sealed record TextRun(Position Position, string Text);
-
-/// <summary>A frame: an optional clear, then its block runs, then its
-/// text runs, in stream order.</summary>
+/// <summary>A frame: an optional clear, then its runs, in stream order.</summary>
 /// <param name="Clear">Whether the frame starts from the initial state.</param>
-/// <param name="Blocks">The runs of the block layer.</param>
-/// <param name="Texts">The runs of the text layer.</param>
-public sealed record Frame(bool Clear, ImmutableArray<BlockRun> Blocks, ImmutableArray<TextRun> Texts);
-
-/// <summary>The content of a cell.</summary>
-/// <param name="Character">Its character, or <see langword="null"/> if it has none.</param>
-/// <param name="Block">Its block: bit <c>n</c> is pixel <c>n</c>, in row-major order.</param>
-public readonly record struct Cell(Rune? Character, byte Block);
+/// <param name="Runs">The runs.</param>
+public sealed record Frame(bool Clear, ImmutableArray<Run> Runs);

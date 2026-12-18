@@ -2,8 +2,6 @@
 // Copyright (c) 2026 Pawel Pajor
 
 using System;
-using System.Buffers;
-using System.Text;
 
 namespace Dots;
 
@@ -13,9 +11,9 @@ internal static class Rules
     public static void CheckHeader(Header header)
     {
         ArgumentNullException.ThrowIfNull(header);
-        if (header.Version.Major != 0 || header.Version.Minor != 2)
+        if (header.Version.Major != 0 || header.Version.Minor != 3)
         {
-            throw new ArgumentException($"Version {header.Version} is not 0.2.", nameof(header));
+            throw new ArgumentException($"Version {header.Version} is not 0.3.", nameof(header));
         }
         if (header.Columns == 0 || header.Rows == 0)
         {
@@ -30,20 +28,10 @@ internal static class Rules
     public static void CheckFrame(Header header, Frame frame)
     {
         ArgumentNullException.ThrowIfNull(frame);
-        foreach (BlockRun run in Runs(frame.Blocks))
+        foreach (Run run in Runs(frame.Runs))
         {
             ArgumentNullException.ThrowIfNull(run, nameof(frame));
             CheckRun(header, run.Position, (ulong)Blocks(run).Length);
-        }
-        foreach (TextRun run in Runs(frame.Texts))
-        {
-            ArgumentNullException.ThrowIfNull(run, nameof(frame));
-            ArgumentNullException.ThrowIfNull(run.Text, nameof(frame));
-            if (!header.ContainsText)
-            {
-                throw new ArgumentException("A text run while the header has no text.", nameof(frame));
-            }
-            CheckRun(header, run.Position, Characters(run.Text));
         }
     }
 
@@ -52,7 +40,7 @@ internal static class Rules
         runs.IsDefault ? [] : runs.AsSpan();
 
     /// <summary>The blocks of a run, none for a default array.</summary>
-    public static ReadOnlySpan<byte> Blocks(BlockRun run) =>
+    public static ReadOnlySpan<byte> Blocks(Run run) =>
         run.Blocks.IsDefault ? [] : run.Blocks.AsSpan();
 
     private static void CheckRun(Header header, Position position, ulong cells)
@@ -65,22 +53,5 @@ internal static class Rules
         {
             throw new ArgumentException($"Run at {position} passes the end of its row.", "frame");
         }
-    }
-
-    private static ulong Characters(string text)
-    {
-        ReadOnlySpan<char> rest = text;
-        ulong count = 0;
-
-        while (!rest.IsEmpty)
-        {
-            if (Rune.DecodeFromUtf16(rest, out _, out int used) != OperationStatus.Done)
-            {
-                throw new ArgumentException("Text that is not well-formed UTF-16.", "frame");
-            }
-            rest = rest[used..];
-            ++count;
-        }
-        return count;
     }
 }

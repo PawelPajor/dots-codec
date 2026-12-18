@@ -6,7 +6,7 @@ using System.Buffers;
 using System.Collections.Immutable;
 using System.Text;
 
-namespace Dots;
+namespace Dtan;
 
 /// <summary>What a call of <see cref="Parser.Parse"/> completed.</summary>
 internal enum ParseEvent
@@ -27,7 +27,6 @@ internal sealed class Parser
         Major,
         Minor,
         Update,
-        Flags,
         Columns,
         Rows,
         FrameRate,
@@ -42,7 +41,7 @@ internal sealed class Parser
         Ended,
     }
 
-    private static ReadOnlySpan<byte> Fourcc => "dots"u8;
+    private static ReadOnlySpan<byte> Fourcc => "dtan"u8;
 
     private readonly ArrayBufferWriter<byte> _data = new();
     private readonly ImmutableArray<BlockRun>.Builder _blocks = ImmutableArray.CreateBuilder<BlockRun>();
@@ -54,7 +53,6 @@ internal sealed class Parser
     private Utf8 _utf8;
     private ulong _minor;
     private ulong _update;
-    private ulong _flags;
     private ulong _columns;
     private ulong _rows;
     private bool _inText;
@@ -76,7 +74,7 @@ internal sealed class Parser
     /// <param name="consumed">How many of them were parsed.</param>
     /// <returns>The event, or <see cref="ParseEvent.None"/> once all of
     /// <paramref name="data"/> is parsed.</returns>
-    /// <exception cref="DotsException">The stream is not well-formed.</exception>
+    /// <exception cref="DtanException">The stream is not well-formed.</exception>
     public ParseEvent Parse(ReadOnlySpan<byte> data, out int consumed)
     {
         int used = 0;
@@ -114,12 +112,17 @@ internal sealed class Parser
     }
 
     /// <summary>Ends the stream: no octets follow.</summary>
-    /// <exception cref="DotsException">The stream is truncated.</exception>
+    /// <exception cref="DtanException">The stream is truncated, or a text
+    /// run cut short ends inside a UTF-8 sequence (ERR-5).</exception>
     public void EndOfStream()
     {
+        if (_state == State.TextData && !_utf8.Complete)
+        {
+            throw new DtanException(DtanErrorCode.InvalidText, _utf8.Start);
+        }
         if (_state != State.Ended)
         {
-            throw new DotsException(DotsErrorCode.Truncated, _offset);
+            throw new DtanException(DtanErrorCode.Truncated, _offset);
         }
     }
 
@@ -130,7 +133,7 @@ internal sealed class Parser
             case State.Fourcc:
                 if (octet != Fourcc[_fourccIndex])
                 {
-                    throw new DotsException(DotsErrorCode.Malformed, _offset);
+                    throw new DtanException(DtanErrorCode.Malformed, _offset);
                 }
                 ++_fourccIndex;
                 if (_fourccIndex == Fourcc.Length)
@@ -178,34 +181,26 @@ internal sealed class Parser
             case State.Major:
                 if (value != 0)
                 {
-                    throw new DotsException(DotsErrorCode.UnsupportedVersion, offset);
+                    throw new DtanException(DtanErrorCode.UnsupportedVersion, offset);
                 }
                 _state = State.Minor;
                 break;
             case State.Minor:
-                if (value != 2)
+                if (value != 3)
                 {
-                    throw new DotsException(DotsErrorCode.UnsupportedVersion, offset);
+                    throw new DtanException(DtanErrorCode.UnsupportedVersion, offset);
                 }
                 _minor = value;
                 _state = State.Update;
                 break;
             case State.Update:
                 _update = value;
-                _state = State.Flags;
-                break;
-            case State.Flags:
-                if (value > 1)
-                {
-                    throw new DotsException(DotsErrorCode.InvalidValue, offset);
-                }
-                _flags = value;
                 _state = State.Columns;
                 break;
             case State.Columns:
                 if (value == 0)
                 {
-                    throw new DotsException(DotsErrorCode.InvalidValue, offset);
+                    throw new DtanException(DtanErrorCode.InvalidValue, offset);
                 }
                 _columns = value;
                 _state = State.Rows;
@@ -213,11 +208,11 @@ internal sealed class Parser
             case State.Rows:
                 if (value == 0)
                 {
-                    throw new DotsException(DotsErrorCode.InvalidValue, offset);
+                    throw new DtanException(DtanErrorCode.InvalidValue, offset);
                 }
                 if (value > ulong.MaxValue / _columns)
                 {
-                    throw new DotsException(DotsErrorCode.TooLarge, offset);
+                    throw new DtanException(DtanErrorCode.TooLarge, offset);
                 }
                 _rows = value;
                 _state = State.FrameRate;
@@ -228,15 +223,14 @@ internal sealed class Parser
                     Columns = _columns,
                     Rows = _rows,
                     FrameRate = value,
-                    ContainsText = _flags == 1,
-                    Version = new DotsVersion(0, _minor, _update),
+                    Version = new DtanVersion(0, _minor, _update),
                 };
                 _state = State.FrameStart;
                 return ParseEvent.Header;
             case State.X:
                 if (value >= _columns)
                 {
-                    throw new DotsException(DotsErrorCode.OutsideGrid, offset);
+                    throw new DtanException(DtanErrorCode.OutsideGrid, offset);
                 }
                 _x = value;
                 _cellsLeft = _columns - value;
@@ -245,7 +239,7 @@ internal sealed class Parser
             case State.Y:
                 if (value >= _rows)
                 {
-                    throw new DotsException(DotsErrorCode.OutsideGrid, offset);
+                    throw new DtanException(DtanErrorCode.OutsideGrid, offset);
                 }
                 _y = value;
                 _state = State.Count;
@@ -266,11 +260,7 @@ internal sealed class Parser
     {
         if (octet != 0x02)
         {
-            throw new DotsException(DotsErrorCode.Malformed, _offset);
-        }
-        if (inText && _flags == 0)
-        {
-            throw new DotsException(DotsErrorCode.UnexpectedText, _offset);
+            throw new DtanException(DtanErrorCode.Malformed, _offset);
         }
         _inText = inText;
         _state = State.X;
@@ -281,7 +271,7 @@ internal sealed class Parser
     {
         if (_cellsLeft == 0)
         {
-            throw new DotsException(DotsErrorCode.OutsideGrid, _offset);
+            throw new DtanException(DtanErrorCode.OutsideGrid, _offset);
         }
 
         int size = (int)Math.Min((ulong)data.Length, Math.Min(_dataLeft, _cellsLeft));
@@ -299,7 +289,7 @@ internal sealed class Parser
         {
             if (_cellsLeft == 0)
             {
-                throw new DotsException(DotsErrorCode.OutsideGrid, _utf8.Start);
+                throw new DtanException(DtanErrorCode.OutsideGrid, _utf8.Start);
             }
             --_cellsLeft;
         }
@@ -311,7 +301,7 @@ internal sealed class Parser
         }
         if (!_utf8.Complete)
         {
-            throw new DotsException(DotsErrorCode.InvalidText, _utf8.Start);
+            throw new DtanException(DtanErrorCode.InvalidText, _utf8.Start);
         }
         return EndRun();
     }
@@ -385,11 +375,11 @@ internal sealed class Parser
             _shift = 0;
             if (octet == 0 && tail)
             {
-                throw new DotsException(DotsErrorCode.Malformed, offset);
+                throw new DtanException(DtanErrorCode.Malformed, offset);
             }
             if (_tooLarge)
             {
-                throw new DotsException(DotsErrorCode.TooLarge, Offset);
+                throw new DtanException(DtanErrorCode.TooLarge, Offset);
             }
             return true;
         }
@@ -425,13 +415,13 @@ internal sealed class Parser
                     0xF0 => (3, (byte)0x90, (byte)0xBF),
                     >= 0xF1 and <= 0xF3 => (3, (byte)0x80, (byte)0xBF),
                     0xF4 => (3, (byte)0x80, (byte)0x8F),
-                    _ => throw new DotsException(DotsErrorCode.InvalidText, offset),
+                    _ => throw new DtanException(DtanErrorCode.InvalidText, offset),
                 };
                 return _left == 0;
             }
             if (octet < _low || octet > _high)
             {
-                throw new DotsException(DotsErrorCode.InvalidText, Start);
+                throw new DtanException(DtanErrorCode.InvalidText, Start);
             }
             _low = 0x80;
             _high = 0xBF;

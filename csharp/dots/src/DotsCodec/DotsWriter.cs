@@ -4,7 +4,6 @@
 using System;
 using System.Buffers;
 using System.IO;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -35,7 +34,6 @@ public sealed class DotsWriter : IDisposable, IAsyncDisposable
         Leb128(header.Version.Major);
         Leb128(header.Version.Minor);
         Leb128(header.Version.Update);
-        Leb128(header.ContainsText ? 1UL : 0UL);
         Leb128(header.Columns);
         Leb128(header.Rows);
         Leb128(header.FrameRate);
@@ -166,25 +164,17 @@ public sealed class DotsWriter : IDisposable, IAsyncDisposable
         {
             Octet(0x01);
         }
-        foreach (BlockRun run in Rules.Runs(frame.Blocks))
+        foreach (Run run in Rules.Runs(frame.Runs))
         {
             ReadOnlySpan<byte> blocks = Rules.Blocks(run);
 
-            Run(run.Position, (ulong)blocks.Length);
+            StartRun(run.Position, (ulong)blocks.Length);
             _buffer.Write(blocks);
         }
         Octet(0xFE);
-        foreach (TextRun run in Rules.Runs(frame.Texts))
-        {
-            int size = Encoding.UTF8.GetByteCount(run.Text);
-
-            Run(run.Position, (ulong)size);
-            _buffer.Advance(Encoding.UTF8.GetBytes(run.Text, _buffer.GetSpan(size)));
-        }
-        Octet(0xFD);
     }
 
-    private void Run(Position position, ulong count)
+    private void StartRun(Position position, ulong count)
     {
         Octet(0x02);
         Leb128(position.X);

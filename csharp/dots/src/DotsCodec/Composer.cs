@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Pawel Pajor
 
 using System;
-using System.Text;
 
 namespace Dots;
 
@@ -10,13 +9,9 @@ namespace Dots;
 /// the initial state.</summary>
 public sealed class Composer
 {
-    private const int None = -1;
-
     private readonly byte[] _blocks;
-    private readonly int[] _characters;
 
-    /// <summary>Creates a grid in the initial state: every block 0x00, and
-    /// no character.</summary>
+    /// <summary>Creates a grid in the initial state: every block 0x00.</summary>
     /// <param name="header">The header of the stream.</param>
     /// <exception cref="ArgumentException">The header is not valid.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The grid is too large
@@ -33,29 +28,24 @@ public sealed class Composer
         }
         Header = header;
         _blocks = new byte[cells];
-        _characters = new int[cells];
-        Array.Fill(_characters, None);
     }
 
     /// <summary>The header of the stream.</summary>
     public Header Header { get; }
 
-    /// <summary>The content of a cell.</summary>
+    /// <summary>The block of a cell: bit <c>n</c> is pixel <c>n</c>, in
+    /// row-major order.</summary>
     /// <param name="x">Its column.</param>
     /// <param name="y">Its row.</param>
     /// <exception cref="ArgumentOutOfRangeException">The cell is outside
     /// the grid.</exception>
-    public Cell this[ulong x, ulong y]
+    public byte this[ulong x, ulong y]
     {
         get
         {
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(x, Header.Columns);
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(y, Header.Rows);
-
-            int index = Index(x, y);
-            int character = _characters[index];
-
-            return new Cell(character == None ? null : new Rune(character), _blocks[index]);
+            return _blocks[Index(x, y)];
         }
     }
 
@@ -69,21 +59,10 @@ public sealed class Composer
         if (frame.Clear)
         {
             Array.Clear(_blocks);
-            Array.Fill(_characters, None);
         }
-        foreach (BlockRun run in Rules.Runs(frame.Blocks))
+        foreach (Run run in Rules.Runs(frame.Runs))
         {
             Rules.Blocks(run).CopyTo(_blocks.AsSpan(Index(run.Position.X, run.Position.Y)));
-        }
-        foreach (TextRun run in Rules.Runs(frame.Texts))
-        {
-            int index = Index(run.Position.X, run.Position.Y);
-
-            foreach (Rune character in run.Text.EnumerateRunes())
-            {
-                _characters[index] = character.Value == 0 ? None : character.Value;
-                ++index;
-            }
         }
     }
 

@@ -3,20 +3,20 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 Copyright (c) 2026 Pawel Pajor
 -->
 
-# csharp
+# csharp/dtan
 
-C# port: the NuGet package `DotsCodec`, namespace `Dots`, for .NET 10,
-base class library only, written from the specification.
+C# port of DTAN: the NuGet package `DtanCodec`, namespace `Dtan`, for
+.NET 10, base class library only, written from the specification.
 
-A stream that is not well-formed throws a `DotsException`, holding its
-`Code` (a `DotsErrorCode`) and `Offset`. A header or frame that would
+A stream that is not well-formed throws a `DtanException`, holding its
+`Code` (a `DtanErrorCode`) and `Offset`. A header or frame that would
 make an ill-formed stream throws an `ArgumentException`, and nothing is
 written.
 
 ## Reading
 
 ```csharp
-using var reader = DotsReader.Open(File.OpenRead("a.dots"));   // reads reader.Header
+using var reader = DtanReader.Open(File.OpenRead("a.dtan"));   // reads reader.Header
 
 foreach (Frame frame in reader.ReadFrames())
 {
@@ -24,13 +24,13 @@ foreach (Frame frame in reader.ReadFrames())
 }
 ```
 
-`DotsReader.OpenAsync` and `ReadFramesAsync` do the same asynchronously.
+`DtanReader.OpenAsync` and `ReadFramesAsync` do the same asynchronously.
 
 ## Writing
 
 ```csharp
-var header = new Header { Columns = 16, Rows = 4, FrameRate = 10, ContainsText = true };
-using var writer = DotsWriter.Create(File.Create("a.dots"), header);
+var header = new Header { Columns = 16, Rows = 4, FrameRate = 10 };
+using var writer = DtanWriter.Create(File.Create("a.dtan"), header);
 
 writer.Write(new Frame(false, [new BlockRun(new Position(0, 0), [0x39])], []));
 writer.Complete();   // writes end-of-stream

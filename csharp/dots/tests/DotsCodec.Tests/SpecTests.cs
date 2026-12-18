@@ -34,18 +34,17 @@ public class SpecTests
     public static TheoryData<string, Mode> Reject => Cases("reject");
 
     public static TheoryData<string> Streams => new(
-        Names("validation-suite/accept").Concat(Names("examples")));
+        Names("dots/validation-suite/accept").Concat(Names("dots/examples")));
 
     [Theory]
     [MemberData(nameof(Accept))]
     public async Task AcceptCase(string name, Mode mode)
     {
-        string path = Path.Combine(Spec, "validation-suite/accept", name);
+        string path = Path.Combine(Spec, "dots/validation-suite/accept", name);
         TomlTable header = (TomlTable)Meta(path)["header"];
         (Header read, List<Frame> frames) = await ReadAll(File.ReadAllBytes(path + ".dots"), mode);
 
         Assert.Equal((string)header["dots-version"], read.Version.ToString());
-        Assert.Equal((bool)header["contains-text"], read.ContainsText);
         Assert.Equal((ulong)(long)header["columns"], read.Columns);
         Assert.Equal((ulong)(long)header["rows"], read.Rows);
         Assert.Equal(ulong.Parse((string)header["frame-rate"]), read.FrameRate);
@@ -56,7 +55,7 @@ public class SpecTests
     [MemberData(nameof(Reject))]
     public async Task RejectCase(string name, Mode mode)
     {
-        string path = Path.Combine(Spec, "validation-suite/reject", name);
+        string path = Path.Combine(Spec, "dots/validation-suite/reject", name);
         TomlTable meta = Meta(path);
         DotsException error = await Assert.ThrowsAsync<DotsException>(
             () => ReadAll(File.ReadAllBytes(path + ".dots"), mode));
@@ -112,15 +111,13 @@ public class SpecTests
     /// <summary>A frame as text, since records compare arrays by reference.</summary>
     internal static string Show(Frame frame) =>
         $"{frame.Clear} "
-        + string.Join(" ", frame.Blocks.Select(run => $"{run.Position}:{Convert.ToHexString(run.Blocks.AsSpan())}"))
-        + " | "
-        + string.Join(" ", frame.Texts.Select(run => $"{run.Position}:{Convert.ToHexString(Encoding.UTF8.GetBytes(run.Text))}"));
+        + string.Join(" ", frame.Runs.Select(run => $"{run.Position}:{Convert.ToHexString(run.Blocks.AsSpan())}"));
 
     private static TheoryData<string, Mode> Cases(string kind)
     {
         TheoryData<string, Mode> data = [];
 
-        foreach (string path in Names("validation-suite/" + kind))
+        foreach (string path in Names("dots/validation-suite/" + kind))
         {
             foreach (Mode mode in Enum.GetValues<Mode>())
             {
@@ -153,16 +150,14 @@ public class SpecTests
             {
                 for (ulong x = 0; x < header.Columns; ++x)
                 {
-                    Cell cell = composer[x, y];
-
-                    surface.Append((cell.Character ?? Braille(cell.Block)).ToString());
+                    surface.Append(Braille(composer[x, y]).ToString());
                 }
             }
         }
         return Normal(surface.ToString());
     }
 
-    /// <summary>The Braille pattern of a block (Section 5 of dots-content.md).</summary>
+    /// <summary>The Braille pattern of a block (Section 5 of dots/content.md).</summary>
     private static Rune Braille(byte block)
     {
         ReadOnlySpan<int> added = [0x01, 0x08, 0x02, 0x10, 0x04, 0x20, 0x40, 0x80];

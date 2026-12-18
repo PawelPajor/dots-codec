@@ -27,6 +27,7 @@ flavour's suite and checks that it gives that result.
 | [cpp23/dots](cpp23/dots/)   | C++23      | Pre-release         | [PawelPajor](https://github.com/PawelPajor) | [![cpp23](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml)    |
 | [js/dots](js/dots/)         | Javascript | Prototype           |                                             | [![js](https://github.com/PawelPajor/dots-codec/actions/workflows/js.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/js.yml)             |
 | [python/dots](python/dots/) | Python     | Prototype           |                                             | [![python](https://github.com/PawelPajor/dots-codec/actions/workflows/python.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/python.yml) |
+| [csharp/dots](csharp/dots/) | C#         | Prototype           |                                             | [![csharp](https://github.com/PawelPajor/dots-codec/actions/workflows/csharp.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/csharp.yml) |
 
 ## DTAN ports
 
@@ -36,15 +37,7 @@ flavour's suite and checks that it gives that result.
 | [cpp23/dtan](cpp23/dtan/)   | C++23      | Pre-release         | [PawelPajor](https://github.com/PawelPajor) | [![cpp23](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml)    |
 | [js/dtan](js/dtan/)         | Javascript | Prototype           |                                             | [![js](https://github.com/PawelPajor/dots-codec/actions/workflows/js.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/js.yml)             |
 | [python/dtan](python/dtan/) | Python     | Prototype           |                                             | [![python](https://github.com/PawelPajor/dots-codec/actions/workflows/python.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/python.yml) |
-
-## Ports of 0.2
-
-This port implements version 0.2 of the specification, before its split
-into DOTS and DTAN. It is yet to be updated.
-
-| Directory         | Language | [Status](STATUS.md) | Maintainer | CI                                                                                                                                                                              |
-|-------------------|----------|---------------------|------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [csharp](csharp/) | C#       | Prototype           |            | [![csharp](https://github.com/PawelPajor/dots-codec/actions/workflows/csharp.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/csharp.yml) |
+| [csharp/dtan](csharp/dtan/) | C#         | Prototype           |                                             | [![csharp](https://github.com/PawelPajor/dots-codec/actions/workflows/csharp.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/csharp.yml) |
 
 [Go](go/) and [Java](java/) are planned.
 
@@ -79,7 +72,8 @@ js/dots/      Javascript port of DOTS, built on c99/dots
 js/dtan/      Javascript port of DTAN, built on c99/dtan
 python/dots/  Python port of DOTS
 python/dtan/  Python port of DTAN
-csharp/       C# port, of 0.2
+csharp/dots/  C# port of DOTS
+csharp/dtan/  C# port of DTAN
 go/, java/    planned ports
 docs/         the main page of the documentation, and its build
 ```

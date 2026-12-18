@@ -13,15 +13,16 @@ permissions:
 
 jobs:
   test:
-    name: ${{ matrix.os }}
+    name: ${{ matrix.flavour }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        flavour: [dots, dtan]
         os: [ubuntu-latest, macos-latest, windows-latest]
     defaults:
       run:
-        working-directory: csharp
+        working-directory: csharp/${{ matrix.flavour }}
     steps:
       - uses: actions/checkout@v5
         with:
