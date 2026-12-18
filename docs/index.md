@@ -12,6 +12,7 @@ streams, one per language, each written from the specification.
 
 - [C99, DOTS](c99/dots/index.html)
 - [C99, DTAN](c99/dtan/index.html)
+- [C++23, DOTS](cpp23/dots/index.html)
 - [C++23, DTAN](cpp23/dtan/index.html)
 
 <!--

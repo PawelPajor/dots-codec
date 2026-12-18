@@ -21,9 +21,10 @@ flavour's suite and checks that it gives that result.
 
 ## DOTS ports
 
-| Directory             | Language | [Status](STATUS.md) | Maintainer                                  | CI                                                                                                                                                                     |
-|-----------------------|----------|---------------------|---------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [c99/dots](c99/dots/) | C99      | Pre-release         | [PawelPajor](https://github.com/PawelPajor) | [![c99](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml) |
+| Directory                 | Language | [Status](STATUS.md) | Maintainer                                  | CI                                                                                                                                                                           |
+|---------------------------|----------|---------------------|---------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [c99/dots](c99/dots/)     | C99      | Pre-release         | [PawelPajor](https://github.com/PawelPajor) | [![c99](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml)       |
+| [cpp23/dots](cpp23/dots/) | C++23    | Pre-release         | [PawelPajor](https://github.com/PawelPajor) | [![cpp23](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml) |
 
 ## DTAN ports
 
@@ -70,6 +71,7 @@ cmake -P docs/build.cmake   # writes build/site/index.html
 spec/        the specification (dots-stream), pinned to a tag
 c99/dots/    C99 port of DOTS
 c99/dtan/    C99 port of DTAN
+cpp23/dots/  C++23 port of DOTS
 cpp23/dtan/  C++23 port of DTAN
 js/          Javascript port of DTAN, built on c99/dtan
 python/      Python port, of 0.2
