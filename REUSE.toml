@@ -11,12 +11,17 @@ path = [
   ".gitmodules",
   "LICENSE-MIT",
   "LICENSE-APACHE",
-  "python/LICENSE-MIT",
-  "python/LICENSE-APACHE",
-  "python/src/dots/py.typed",
+  "python/dots/LICENSE-MIT",
+  "python/dots/LICENSE-APACHE",
+  "python/dots/src/dots/py.typed",
+  "python/dtan/LICENSE-MIT",
+  "python/dtan/LICENSE-APACHE",
+  "python/dtan/src/dtan/py.typed",
   "csharp/global.json",
-  "js/package.json",
-  "js/package-lock.json",
+  "js/dots/package.json",
+  "js/dots/package-lock.json",
+  "js/dtan/package.json",
+  "js/dtan/package-lock.json",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Pawel Pajor"

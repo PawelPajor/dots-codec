@@ -21,27 +21,29 @@ flavour's suite and checks that it gives that result.
 
 ## DOTS ports
 
-| Directory                 | Language | [Status](STATUS.md) | Maintainer                                  | CI                                                                                                                                                                           |
-|---------------------------|----------|---------------------|---------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [c99/dots](c99/dots/)     | C99      | Pre-release         | [PawelPajor](https://github.com/PawelPajor) | [![c99](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml)       |
-| [cpp23/dots](cpp23/dots/) | C++23    | Pre-release         | [PawelPajor](https://github.com/PawelPajor) | [![cpp23](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml) |
+| Directory                   | Language   | [Status](STATUS.md) | Maintainer                                  | CI                                                                                                                                                                              |
+|-----------------------------|------------|---------------------|---------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [c99/dots](c99/dots/)       | C99        | Pre-release         | [PawelPajor](https://github.com/PawelPajor) | [![c99](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml)          |
+| [cpp23/dots](cpp23/dots/)   | C++23      | Pre-release         | [PawelPajor](https://github.com/PawelPajor) | [![cpp23](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml)    |
+| [js/dots](js/dots/)         | Javascript | Prototype           |                                             | [![js](https://github.com/PawelPajor/dots-codec/actions/workflows/js.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/js.yml)             |
+| [python/dots](python/dots/) | Python     | Prototype           |                                             | [![python](https://github.com/PawelPajor/dots-codec/actions/workflows/python.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/python.yml) |
 
 ## DTAN ports
 
-| Directory                 | Language   | [Status](STATUS.md) | Maintainer                                  | CI                                                                                                                                                                           |
-|---------------------------|------------|---------------------|---------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [c99/dtan](c99/dtan/)     | C99        | Pre-release         | [PawelPajor](https://github.com/PawelPajor) | [![c99](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml)       |
-| [cpp23/dtan](cpp23/dtan/) | C++23      | Pre-release         | [PawelPajor](https://github.com/PawelPajor) | [![cpp23](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml) |
-| [js](js/)                 | Javascript | Prototype           |                                             | [![js](https://github.com/PawelPajor/dots-codec/actions/workflows/js.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/js.yml)          |
+| Directory                   | Language   | [Status](STATUS.md) | Maintainer                                  | CI                                                                                                                                                                              |
+|-----------------------------|------------|---------------------|---------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [c99/dtan](c99/dtan/)       | C99        | Pre-release         | [PawelPajor](https://github.com/PawelPajor) | [![c99](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml)          |
+| [cpp23/dtan](cpp23/dtan/)   | C++23      | Pre-release         | [PawelPajor](https://github.com/PawelPajor) | [![cpp23](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml)    |
+| [js/dtan](js/dtan/)         | Javascript | Prototype           |                                             | [![js](https://github.com/PawelPajor/dots-codec/actions/workflows/js.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/js.yml)             |
+| [python/dtan](python/dtan/) | Python     | Prototype           |                                             | [![python](https://github.com/PawelPajor/dots-codec/actions/workflows/python.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/python.yml) |
 
 ## Ports of 0.2
 
-These ports implement version 0.2 of the specification, before its split
-into DOTS and DTAN. They are yet to be updated.
+This port implements version 0.2 of the specification, before its split
+into DOTS and DTAN. It is yet to be updated.
 
 | Directory         | Language | [Status](STATUS.md) | Maintainer | CI                                                                                                                                                                              |
 |-------------------|----------|---------------------|------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [python](python/) | Python   | Prototype           |            | [![python](https://github.com/PawelPajor/dots-codec/actions/workflows/python.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/python.yml) |
 | [csharp](csharp/) | C#       | Prototype           |            | [![csharp](https://github.com/PawelPajor/dots-codec/actions/workflows/csharp.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/csharp.yml) |
 
 [Go](go/) and [Java](java/) are planned.
@@ -68,16 +70,18 @@ cmake -P docs/build.cmake   # writes build/site/index.html
 ## Repository layout
 
 ```
-spec/        the specification (dots-stream), pinned to a tag
-c99/dots/    C99 port of DOTS
-c99/dtan/    C99 port of DTAN
-cpp23/dots/  C++23 port of DOTS
-cpp23/dtan/  C++23 port of DTAN
-js/          Javascript port of DTAN, built on c99/dtan
-python/      Python port, of 0.2
-csharp/      C# port, of 0.2
-go/, java/   planned ports
-docs/        the main page of the documentation, and its build
+spec/         the specification (dots-stream), pinned to a tag
+c99/dots/     C99 port of DOTS
+c99/dtan/     C99 port of DTAN
+cpp23/dots/   C++23 port of DOTS
+cpp23/dtan/   C++23 port of DTAN
+js/dots/      Javascript port of DOTS, built on c99/dots
+js/dtan/      Javascript port of DTAN, built on c99/dtan
+python/dots/  Python port of DOTS
+python/dtan/  Python port of DTAN
+csharp/       C# port, of 0.2
+go/, java/    planned ports
+docs/         the main page of the documentation, and its build
 ```
 
 Clone with `git clone --recurse-submodules`, or run
