@@ -41,8 +41,9 @@ flavour's suite and checks that it gives that result.
 
 [Go](go/) and [Java](java/) are planned.
 
-More languages follow, in order of demand. Each port has its own version
-and release tags, independent of the version of the specification.
+More languages follow, in order of demand. The ports share one version
+and one release tag, those of this repository; the
+[changelog](CHANGELOG.md) records each release.
 
 Other implementations of DOTS are welcome. Anyone may implement DOTS
 without asking; see
