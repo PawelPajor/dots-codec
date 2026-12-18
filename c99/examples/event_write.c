@@ -5,7 +5,7 @@
  * Writes a stream: three frames of blocks and text on a grid of 16 x 4
  * cells.
  *
- * Usage: event_write <file.dots>
+ * Usage: event_write <file.dtan>
  */
 
 #define DOTS_IMPLEMENTATION
@@ -80,7 +80,7 @@ int main(int argc, char **argv) {
   struct dots_evt_event event;
 
   if (argc != 2) {
-    fputs("usage: event_write <file.dots>\n", stderr);
+    fputs("usage: event_write <file.dtan>\n", stderr);
     return EXIT_FAILURE;
   }
   output.file = fopen(argv[1], "wb");
@@ -96,7 +96,6 @@ int main(int argc, char **argv) {
   event.type = DOTS_EVT_EVENT_HEADER;
   event.header.version.major = DOTS_SPEC_MAJOR;
   event.header.version.minor = DOTS_SPEC_MINOR;
-  event.header.flags = 1; /* contains-text */
   event.header.dimensions.x = 16;
   event.header.dimensions.y = 4;
   event.header.frame_rate = 10;

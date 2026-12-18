@@ -12,13 +12,13 @@ if(BUILD_TESTING)
   # The writer writes its stream; the reader reads it and the spec's
   # full example.
   add_test(NAME example/event_write
-    COMMAND example_event_write ${CMAKE_CURRENT_BINARY_DIR}/event.dots)
+    COMMAND example_event_write ${CMAKE_CURRENT_BINARY_DIR}/event.dtan)
   set_tests_properties(example/event_write PROPERTIES
     FIXTURES_SETUP example_streams)
   add_test(NAME example/event_read/event
-    COMMAND example_event_read ${CMAKE_CURRENT_BINARY_DIR}/event.dots)
+    COMMAND example_event_read ${CMAKE_CURRENT_BINARY_DIR}/event.dtan)
   set_tests_properties(example/event_read/event PROPERTIES
     FIXTURES_REQUIRED example_streams)
-  set(DOTS_FULL ${CMAKE_CURRENT_SOURCE_DIR}/../../spec/examples/full.dots)
+  set(DOTS_FULL ${CMAKE_CURRENT_SOURCE_DIR}/../../spec/dtan/examples/full.dtan)
   add_test(NAME example/event_read/full COMMAND example_event_read ${DOTS_FULL})
 endif()

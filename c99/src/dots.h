@@ -72,7 +72,7 @@ extern "C" {
 #define DOTS_SPEC_MAJOR 0
 
 /** The minor version a stream carries (HDR-1). */
-#define DOTS_SPEC_MINOR 2
+#define DOTS_SPEC_MINOR 3
 
 #include "code.h"
 #include "composer.h"

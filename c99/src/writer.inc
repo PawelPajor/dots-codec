@@ -39,7 +39,6 @@ static size_t dots_detail_evt_encode(const struct dots_evt_event *event,
         dots_detail_evt_leb128_write(event->header.version.minor, out + size);
     size +=
         dots_detail_evt_leb128_write(event->header.version.update, out + size);
-    size += dots_detail_evt_leb128_write(event->header.flags, out + size);
     size +=
         dots_detail_evt_leb128_write(event->header.dimensions.x, out + size);
     size +=

@@ -64,11 +64,10 @@ struct dots_coordinates {
 /** The header of a stream (Section 5). */
 struct dots_header {
   /**
-   * dots-version. Not named dots_version: in C++, a member named after
+   * dtan-version. Not named dots_version: in C++, a member named after
    * its type changes the meaning of that name in the struct.
    */
   struct dots_version version;
-  uint64_t flags;
   struct dots_coordinates dimensions; /**< columns, rows */
   uint64_t frame_rate;
 };

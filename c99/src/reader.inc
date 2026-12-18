@@ -25,7 +25,7 @@ enum dots_detail_evt_token {
 };
 
 /** The fourcc (Section 5). */
-static const unsigned char dots_detail_evt_fourcc[4] = {0x64, 0x6F, 0x74, 0x73};
+static const unsigned char dots_detail_evt_fourcc[4] = {0x64, 0x74, 0x61, 0x6E};
 
 /**
  * Gives an error, from now on.
@@ -144,14 +144,6 @@ static size_t dots_detail_evt_read_field(struct dots_detail_evt_reader_prv *prv,
     break;
   case DOTS_DETAIL_EVT_STATE_UPDATE:
     prv->header.version.update = value;
-    prv->state = DOTS_DETAIL_EVT_STATE_FLAGS;
-    break;
-  case DOTS_DETAIL_EVT_STATE_FLAGS:
-    if (value > 1) {
-      return dots_detail_evt_fail(prv, DOTS_INVALID_VALUE, prv->leb128.offset,
-                                  event);
-    }
-    prv->header.flags = value;
     prv->state = DOTS_DETAIL_EVT_STATE_COLUMNS;
     break;
   case DOTS_DETAIL_EVT_STATE_COLUMNS:
@@ -264,10 +256,6 @@ static size_t dots_detail_evt_read_layer(struct dots_detail_evt_reader_prv *prv,
   bool text = prv->state == DOTS_DETAIL_EVT_STATE_TEXT;
 
   if (octet == DOTS_DETAIL_EVT_START_OF_RUN) {
-    if (text && !(prv->header.flags & 1)) {
-      return dots_detail_evt_fail(prv, DOTS_UNEXPECTED_TEXT, prv->offset,
-                                  event);
-    }
     prv->run.head.text = text;
     prv->run.offset = prv->offset;
     prv->state = DOTS_DETAIL_EVT_STATE_X;
@@ -427,7 +415,6 @@ size_t dots_evt_reader_feed(struct dots_evt_reader *reader,
     case DOTS_DETAIL_EVT_STATE_MAJOR:
     case DOTS_DETAIL_EVT_STATE_MINOR:
     case DOTS_DETAIL_EVT_STATE_UPDATE:
-    case DOTS_DETAIL_EVT_STATE_FLAGS:
     case DOTS_DETAIL_EVT_STATE_COLUMNS:
     case DOTS_DETAIL_EVT_STATE_ROWS:
     case DOTS_DETAIL_EVT_STATE_FRAME_RATE:
@@ -475,8 +462,15 @@ void dots_evt_reader_finish(struct dots_evt_reader *reader,
     return;
   }
   event->type = DOTS_EVT_EVENT_ERROR;
-  event->code = DOTS_TRUNCATED;
-  event->offset = prv->offset;
+  if (prv->state == DOTS_DETAIL_EVT_STATE_DATA && prv->run.head.text &&
+      prv->utf8.size < prv->utf8.length) {
+    /* ERR-5: the run, cut short, ends inside a sequence (DEC-3). */
+    event->code = DOTS_INVALID_TEXT;
+    event->offset = prv->utf8.offset;
+  } else {
+    event->code = DOTS_TRUNCATED;
+    event->offset = prv->offset;
+  }
 }
 
 #endif /* DOTS_READER_INC */

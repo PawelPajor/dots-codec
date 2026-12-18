@@ -3,7 +3,7 @@
  * Copyright (c) 2026 Pawel Pajor
  *
  * The acceptance tests: one test per case of the validation suite of
- * the specification (spec/validation-suite/), named
+ * the specification (spec/dtan/validation-suite/), named
  * acceptance_<accept|reject>/<name>. Each reads the case's stream in
  * chunks of every size and checks what the reader gives against the
  * case's .meta file. An accept case's events, written again, give its
@@ -142,7 +142,7 @@ static bool try_parse_non_negative(toml_datum_t datum, uint64_t *value) {
   return true;
 }
 
-/* dots-version: "major.minor.update". */
+/* dtan-version: "major.minor.update". */
 static bool try_parse_version(toml_datum_t datum,
                               struct dots_version *version) {
   const char *text;
@@ -181,14 +181,11 @@ static const char *read_meta(const char *path, bool accept,
   memset(expected, 0, sizeof *expected);
   header = toml_get(top, "header");
   if (accept) {
-    toml_datum_t text = toml_get(header, "contains-text");
-
     expected->code = DOTS_OK;
     if (header.type != TOML_TABLE ||
         toml_get(top, "code").type != TOML_UNKNOWN ||
-        !try_parse_version(toml_get(header, "dots-version"),
+        !try_parse_version(toml_get(header, "dtan-version"),
                            &expected->header.version) ||
-        text.type != TOML_BOOLEAN ||
         !try_parse_non_negative(toml_get(header, "columns"),
                                 &expected->header.dimensions.x) ||
         !try_parse_non_negative(toml_get(header, "rows"),
@@ -196,8 +193,6 @@ static const char *read_meta(const char *path, bool accept,
         !try_parse_decimal(toml_get(header, "frame-rate"),
                            &expected->header.frame_rate)) {
       error = "an accept case's .meta without a well-formed [header]";
-    } else {
-      expected->header.flags = text.u.boolean ? 1 : 0;
     }
   } else {
     toml_datum_t code = toml_get(top, "code");
@@ -405,7 +400,7 @@ TEST acceptance(const char *name_of_case) {
     ASSERT_FALSEm(error, error != NULL);
   }
 
-  snprintf(path, sizeof path, "%s/%s.dots", DOTS_SUITE_DIR, name_of_case);
+  snprintf(path, sizeof path, "%s/%s.dtan", DOTS_SUITE_DIR, name_of_case);
   file = fopen(path, "rb");
   ASSERTm("cannot open the stream", file != NULL);
   size = fread(stream, 1, sizeof stream, file);
@@ -433,7 +428,6 @@ TEST acceptance(const char *name_of_case) {
       ASSERT_U64("minor", expected.header.version.minor, header.version.minor);
       ASSERT_U64("update", expected.header.version.update,
                  header.version.update);
-      ASSERT_U64("flags", expected.header.flags, header.flags);
       ASSERT_U64("columns", expected.header.dimensions.x, header.dimensions.x);
       ASSERT_U64("rows", expected.header.dimensions.y, header.dimensions.y);
       ASSERT_U64("frame-rate", expected.header.frame_rate, header.frame_rate);

@@ -5,7 +5,7 @@
  * Reads a stream and prints each frame: one line per row, a cell's
  * character, else its block in Braille.
  *
- * Usage: event_read <file.dots>
+ * Usage: event_read <file.dtan>
  */
 
 #define DOTS_IMPLEMENTATION
@@ -124,7 +124,7 @@ int main(int argc, char **argv) {
   FILE *file;
 
   if (argc != 2) {
-    fputs("usage: event_read <file.dots>\n", stderr);
+    fputs("usage: event_read <file.dtan>\n", stderr);
     return EXIT_FAILURE;
   }
   file = fopen(argv[1], "rb");

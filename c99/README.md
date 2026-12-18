@@ -50,8 +50,8 @@ project:
 | [`event_write.c`](examples/event_write.c) | writes a stream of three frames      |
 
 ```sh
-build/examples/example_event_write hi.dots  # write a stream
-build/examples/example_event_read hi.dots   # print its frames
+build/examples/example_event_write hi.dtan  # write a stream
+build/examples/example_event_read hi.dtan   # print its frames
 ```
 
 ## Tests
@@ -73,12 +73,12 @@ ctest --test-dir build -N                # list the tests
 The port is correct when every test passes.
 
 - Acceptance tests: one per case of the
-  [validation suite](../spec/validation-suite/README.md),
+  [validation suite](../spec/dtan/validation-suite/README.md),
   `acceptance/<accept|reject>/<case>`, made when configuring.
 - Unit tests: one per `SUITE` of `tests/test_unit.c` and language,
   `unit/<suite>` and `unit-cpp/<suite>`.
 - Examples: the writer writes its stream, and the reader reads it and
-  the spec's [full example](../spec/examples/full.txt):
+  the spec's [full example](../spec/dtan/examples/full.txt):
   `example/<name>`.
 
 To run them without CTest, for instance under a debugger:

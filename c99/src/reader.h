@@ -49,7 +49,6 @@ enum dots_detail_evt_state {
   DOTS_DETAIL_EVT_STATE_MAJOR,
   DOTS_DETAIL_EVT_STATE_MINOR,
   DOTS_DETAIL_EVT_STATE_UPDATE,
-  DOTS_DETAIL_EVT_STATE_FLAGS,
   DOTS_DETAIL_EVT_STATE_COLUMNS,
   DOTS_DETAIL_EVT_STATE_ROWS,
   DOTS_DETAIL_EVT_STATE_FRAME_RATE,
@@ -126,8 +125,9 @@ size_t dots_evt_reader_feed(struct dots_evt_reader *reader,
 
 /**
  * Ends the input. Gives DOTS_EVT_EVENT_END_OF_STREAM if the stream ended,
- * otherwise the error: TRUNCATED at the end of the stream, or the
- * error already found.
+ * otherwise the error: INVALID_TEXT if a text run cut short ends
+ * inside a sequence (ERR-5), else TRUNCATED at the end of the stream, or
+ * the error already found.
  *
  * @param reader the reader
  * @param[out] event the event

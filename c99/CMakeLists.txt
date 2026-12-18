@@ -140,7 +140,7 @@ if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
   # The acceptance tests: one test per case of the validation suite.
   # A name that matches no test passes silently in greatest, so each
   # must report one pass.
-  set(DOTS_SUITE ${CMAKE_CURRENT_SOURCE_DIR}/../spec/validation-suite)
+  set(DOTS_SUITE ${CMAKE_CURRENT_SOURCE_DIR}/../spec/dtan/validation-suite)
   if(NOT EXISTS ${DOTS_SUITE}/README.md)
     message(FATAL_ERROR "spec/ is empty: run git submodule update --init")
   endif()

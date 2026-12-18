@@ -23,8 +23,6 @@ const char *dots_code_name(enum dots_code code) {
     return "UNSUPPORTED_VERSION";
   case DOTS_INVALID_VALUE:
     return "INVALID_VALUE";
-  case DOTS_UNEXPECTED_TEXT:
-    return "UNEXPECTED_TEXT";
   case DOTS_OUTSIDE_GRID:
     return "OUTSIDE_GRID";
   case DOTS_TRUNCATED:

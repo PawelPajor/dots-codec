@@ -72,19 +72,18 @@ extern "C" {
 #define DOTS_SPEC_MAJOR 0
 
 /** The minor version a stream carries (HDR-1). */
-#define DOTS_SPEC_MINOR 2
+#define DOTS_SPEC_MINOR 3
 
 /** Result codes, with the values of the specification. */
 enum dots_code {
   DOTS_OK = 0,
   DOTS_UNSUPPORTED_VERSION = 1,
   DOTS_INVALID_VALUE = 2,
-  DOTS_UNEXPECTED_TEXT = 3,
-  DOTS_OUTSIDE_GRID = 4,
-  DOTS_TRUNCATED = 5,
-  DOTS_MALFORMED = 6,
-  DOTS_TOO_LARGE = 7,
-  DOTS_INVALID_TEXT = 8
+  DOTS_OUTSIDE_GRID = 3,
+  DOTS_TRUNCATED = 4,
+  DOTS_MALFORMED = 5,
+  DOTS_TOO_LARGE = 6,
+  DOTS_INVALID_TEXT = 7
 };
 
 /**
@@ -142,11 +141,10 @@ struct dots_coordinates {
 /** The header of a stream (Section 5). */
 struct dots_header {
   /**
-   * dots-version. Not named dots_version: in C++, a member named after
+   * dtan-version. Not named dots_version: in C++, a member named after
    * its type changes the meaning of that name in the struct.
    */
   struct dots_version version;
-  uint64_t flags;
   struct dots_coordinates dimensions; /**< columns, rows */
   uint64_t frame_rate;
 };
@@ -334,7 +332,6 @@ enum dots_detail_evt_state {
   DOTS_DETAIL_EVT_STATE_MAJOR,
   DOTS_DETAIL_EVT_STATE_MINOR,
   DOTS_DETAIL_EVT_STATE_UPDATE,
-  DOTS_DETAIL_EVT_STATE_FLAGS,
   DOTS_DETAIL_EVT_STATE_COLUMNS,
   DOTS_DETAIL_EVT_STATE_ROWS,
   DOTS_DETAIL_EVT_STATE_FRAME_RATE,
@@ -411,8 +408,9 @@ size_t dots_evt_reader_feed(struct dots_evt_reader *reader,
 
 /**
  * Ends the input. Gives DOTS_EVT_EVENT_END_OF_STREAM if the stream ended,
- * otherwise the error: TRUNCATED at the end of the stream, or the
- * error already found.
+ * otherwise the error: INVALID_TEXT if a text run cut short ends
+ * inside a sequence (ERR-5), else TRUNCATED at the end of the stream, or
+ * the error already found.
  *
  * @param reader the reader
  * @param[out] event the event
@@ -540,8 +538,6 @@ const char *dots_code_name(enum dots_code code) {
     return "UNSUPPORTED_VERSION";
   case DOTS_INVALID_VALUE:
     return "INVALID_VALUE";
-  case DOTS_UNEXPECTED_TEXT:
-    return "UNEXPECTED_TEXT";
   case DOTS_OUTSIDE_GRID:
     return "OUTSIDE_GRID";
   case DOTS_TRUNCATED:
@@ -847,7 +843,7 @@ enum dots_detail_evt_token {
 };
 
 /** The fourcc (Section 5). */
-static const unsigned char dots_detail_evt_fourcc[4] = {0x64, 0x6F, 0x74, 0x73};
+static const unsigned char dots_detail_evt_fourcc[4] = {0x64, 0x74, 0x61, 0x6E};
 
 /**
  * Gives an error, from now on.
@@ -966,14 +962,6 @@ static size_t dots_detail_evt_read_field(struct dots_detail_evt_reader_prv *prv,
     break;
   case DOTS_DETAIL_EVT_STATE_UPDATE:
     prv->header.version.update = value;
-    prv->state = DOTS_DETAIL_EVT_STATE_FLAGS;
-    break;
-  case DOTS_DETAIL_EVT_STATE_FLAGS:
-    if (value > 1) {
-      return dots_detail_evt_fail(prv, DOTS_INVALID_VALUE, prv->leb128.offset,
-                                  event);
-    }
-    prv->header.flags = value;
     prv->state = DOTS_DETAIL_EVT_STATE_COLUMNS;
     break;
   case DOTS_DETAIL_EVT_STATE_COLUMNS:
@@ -1086,10 +1074,6 @@ static size_t dots_detail_evt_read_layer(struct dots_detail_evt_reader_prv *prv,
   bool text = prv->state == DOTS_DETAIL_EVT_STATE_TEXT;
 
   if (octet == DOTS_DETAIL_EVT_START_OF_RUN) {
-    if (text && !(prv->header.flags & 1)) {
-      return dots_detail_evt_fail(prv, DOTS_UNEXPECTED_TEXT, prv->offset,
-                                  event);
-    }
     prv->run.head.text = text;
     prv->run.offset = prv->offset;
     prv->state = DOTS_DETAIL_EVT_STATE_X;
@@ -1249,7 +1233,6 @@ size_t dots_evt_reader_feed(struct dots_evt_reader *reader,
     case DOTS_DETAIL_EVT_STATE_MAJOR:
     case DOTS_DETAIL_EVT_STATE_MINOR:
     case DOTS_DETAIL_EVT_STATE_UPDATE:
-    case DOTS_DETAIL_EVT_STATE_FLAGS:
     case DOTS_DETAIL_EVT_STATE_COLUMNS:
     case DOTS_DETAIL_EVT_STATE_ROWS:
     case DOTS_DETAIL_EVT_STATE_FRAME_RATE:
@@ -1297,8 +1280,15 @@ void dots_evt_reader_finish(struct dots_evt_reader *reader,
     return;
   }
   event->type = DOTS_EVT_EVENT_ERROR;
-  event->code = DOTS_TRUNCATED;
-  event->offset = prv->offset;
+  if (prv->state == DOTS_DETAIL_EVT_STATE_DATA && prv->run.head.text &&
+      prv->utf8.size < prv->utf8.length) {
+    /* ERR-5: the run, cut short, ends inside a sequence (DEC-3). */
+    event->code = DOTS_INVALID_TEXT;
+    event->offset = prv->utf8.offset;
+  } else {
+    event->code = DOTS_TRUNCATED;
+    event->offset = prv->offset;
+  }
 }
 
 /**
@@ -1325,7 +1315,6 @@ static size_t dots_detail_evt_encode(const struct dots_evt_event *event,
         dots_detail_evt_leb128_write(event->header.version.minor, out + size);
     size +=
         dots_detail_evt_leb128_write(event->header.version.update, out + size);
-    size += dots_detail_evt_leb128_write(event->header.flags, out + size);
     size +=
         dots_detail_evt_leb128_write(event->header.dimensions.x, out + size);
     size +=
