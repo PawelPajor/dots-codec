@@ -4,40 +4,40 @@
  */
 
 /**
- * @file dots.h
- * Reader and writer of DOTS streams, in C99.
+ * @file dtan.h
+ * Reader and writer of DTAN streams, in C99.
  *
  * Include this header wherever it is needed. In exactly one source
- * file, define DOTS_IMPLEMENTATION before including it. Both parts
+ * file, define DTAN_IMPLEMENTATION before including it. Both parts
  * compile as C++11 and later too.
  *
  * The interface reads and writes a stream event by event and allocates
- * nothing. Names of the event interface start with `dots_evt_`, others
- * with `dots_`. Macros and constants are in capitals: `DOTS_EVT_`,
- * `DOTS_`.
+ * nothing. Names of the event interface start with `dtan_evt_`, others
+ * with `dtan_`. Macros and constants are in capitals: `DTAN_EVT_`,
+ * `DTAN_`.
  *
- * Names of the implementation start with `dots_detail_evt_` or
- * `dots_detail_`, and in capitals likewise.
+ * Names of the implementation start with `dtan_detail_evt_` or
+ * `dtan_detail_`, and in capitals likewise.
  * They are not part of the interface, and may change at any time.
  *
- * The private state of a struct `dots_evt_x` is its member `prv`, of
- * type `struct dots_detail_evt_x_prv`.
+ * The private state of a struct `dtan_evt_x` is its member `prv`, of
+ * type `struct dtan_detail_evt_x_prv`.
  */
 
 /**
- * @mainpage DOTS in C99
+ * @mainpage DTAN in C99
  *
  * @htmlonly
  * <picture>
  *   <source media="(prefers-color-scheme: dark)"
  *           srcset="dots-braille-dark.png">
- *   <img alt="DOTS" src="dots-braille-light.png" style="max-width: 100%">
+ *   <img alt="DTAN" src="dots-braille-light.png" style="max-width: 100%">
  * </picture>
  * @endhtmlonly
  *
  * A reader and a writer of
- * [DOTS](https://github.com/PawelPajor/dots-stream) streams in one
- * header, dots.h: no dependencies. See dots.h for how to include it.
+ * [DTAN](https://github.com/PawelPajor/dots-stream) streams in one
+ * header, dtan.h: no dependencies. See dtan.h for how to include it.
  *
  * It reads and writes a stream @ref events "event by event" and
  * allocates nothing: a @ref reader "reader", a @ref writer "writer",
@@ -57,8 +57,8 @@
  * Writes a stream of three frames.
  */
 
-#ifndef DOTS_H
-#define DOTS_H
+#ifndef DTAN_H
+#define DTAN_H
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -69,10 +69,10 @@ extern "C" {
 #endif
 
 /** The major version a stream carries (HDR-1). */
-#define DOTS_SPEC_MAJOR 0
+#define DTAN_SPEC_MAJOR 0
 
 /** The minor version a stream carries (HDR-1). */
-#define DOTS_SPEC_MINOR 3
+#define DTAN_SPEC_MINOR 3
 
 #include "code.h"
 #include "composer.h"
@@ -84,18 +84,18 @@ extern "C" {
 }
 #endif
 
-#endif /* DOTS_H */
+#endif /* DTAN_H */
 
-#if defined(DOTS_IMPLEMENTATION) && !defined(DOTS_IMPLEMENTATION_DONE)
-#define DOTS_IMPLEMENTATION_DONE
+#if defined(DTAN_IMPLEMENTATION) && !defined(DTAN_IMPLEMENTATION_DONE)
+#define DTAN_IMPLEMENTATION_DONE
 
 /** An initializer of a struct with all members zero, in C and C++. */
 #ifdef __cplusplus
-#define DOTS_DETAIL_ZERO                                                       \
+#define DTAN_DETAIL_ZERO                                                       \
   {                                                                            \
   }
 #else
-#define DOTS_DETAIL_ZERO {0}
+#define DTAN_DETAIL_ZERO {0}
 #endif
 
 #include "code.inc"
@@ -103,4 +103,4 @@ extern "C" {
 #include "reader.inc"
 #include "writer.inc"
 
-#endif /* DOTS_IMPLEMENTATION */
+#endif /* DTAN_IMPLEMENTATION */

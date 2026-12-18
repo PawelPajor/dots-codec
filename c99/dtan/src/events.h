@@ -8,8 +8,8 @@
  * The events of a stream: what the reader gives and the writer takes.
  */
 
-#ifndef DOTS_EVENTS_H
-#define DOTS_EVENTS_H
+#ifndef DTAN_EVENTS_H
+#define DTAN_EVENTS_H
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -27,53 +27,53 @@
  */
 
 /** The type of an event. */
-enum dots_evt_event_type {
+enum dtan_evt_event_type {
   /** no event */
-  DOTS_EVT_EVENT_NONE,
+  DTAN_EVT_EVENT_NONE,
   /** the header: event.header */
-  DOTS_EVT_EVENT_HEADER,
+  DTAN_EVT_EVENT_HEADER,
   /** the start of a frame: event.clear */
-  DOTS_EVT_EVENT_FRAME,
+  DTAN_EVT_EVENT_FRAME,
   /** the start of a run: event.run */
-  DOTS_EVT_EVENT_RUN,
+  DTAN_EVT_EVENT_RUN,
   /** octets of the current run: event.chunk */
-  DOTS_EVT_EVENT_CHUNK,
+  DTAN_EVT_EVENT_CHUNK,
   /** the end of the block layer */
-  DOTS_EVT_EVENT_END_OF_BLOCKS,
+  DTAN_EVT_EVENT_END_OF_BLOCKS,
   /** the end of the text layer and the frame */
-  DOTS_EVT_EVENT_END_OF_TEXT,
+  DTAN_EVT_EVENT_END_OF_TEXT,
   /** the end of the stream */
-  DOTS_EVT_EVENT_END_OF_STREAM,
+  DTAN_EVT_EVENT_END_OF_STREAM,
   /** an error: event.code */
-  DOTS_EVT_EVENT_ERROR
+  DTAN_EVT_EVENT_ERROR
 };
 
 /** A version (Section 4.3). */
-struct dots_version {
+struct dtan_version {
   uint64_t major;
   uint64_t minor;
   uint64_t update;
 };
 
 /** 2D coordinates (Section 4.4). */
-struct dots_coordinates {
+struct dtan_coordinates {
   uint64_t x;
   uint64_t y;
 };
 
 /** The header of a stream (Section 5). */
-struct dots_header {
+struct dtan_header {
   /**
-   * dtan-version. Not named dots_version: in C++, a member named after
+   * dtan-version. Not named dtan_version: in C++, a member named after
    * its type changes the meaning of that name in the struct.
    */
-  struct dots_version version;
-  struct dots_coordinates dimensions; /**< columns, rows */
+  struct dtan_version version;
+  struct dtan_coordinates dimensions; /**< columns, rows */
   uint64_t frame_rate;
 };
 
 /** The start of a run. */
-struct dots_evt_run {
+struct dtan_evt_run {
   bool text; /**< in the text layer, else in the block layer */
   uint64_t x;
   uint64_t y;
@@ -81,22 +81,22 @@ struct dots_evt_run {
 };
 
 /** A piece of the data of the current run. */
-struct dots_evt_chunk {
+struct dtan_evt_chunk {
   const unsigned char *octets;
   size_t size;
 };
 
 /** An event. Its type says which members hold it. */
-struct dots_evt_event {
-  enum dots_evt_event_type type;
+struct dtan_evt_event {
+  enum dtan_evt_event_type type;
   uint64_t offset; /**< the offset of the event, or of the error */
-  enum dots_code code;
+  enum dtan_code code;
   bool clear; /**< the frame starts with a clear */
-  struct dots_header header;
-  struct dots_evt_run run;
-  struct dots_evt_chunk chunk;
+  struct dtan_header header;
+  struct dtan_evt_run run;
+  struct dtan_evt_chunk chunk;
 };
 
 /** @} */
 
-#endif /* DOTS_EVENTS_H */
+#endif /* DTAN_EVENTS_H */

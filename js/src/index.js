@@ -21,12 +21,11 @@ export const Code = Object.freeze({
   OK: 0,
   UNSUPPORTED_VERSION: 1,
   INVALID_VALUE: 2,
-  UNEXPECTED_TEXT: 3,
-  OUTSIDE_GRID: 4,
-  TRUNCATED: 5,
-  MALFORMED: 6,
-  TOO_LARGE: 7,
-  INVALID_TEXT: 8,
+  OUTSIDE_GRID: 3,
+  TRUNCATED: 4,
+  MALFORMED: 5,
+  TOO_LARGE: 6,
+  INVALID_TEXT: 7,
   UNSUPPORTED_BY_JS: -1,
   OUT_OF_MEMORY: -2,
 });
@@ -97,7 +96,6 @@ function putHeader(e, {
   columns,
   rows,
   frameRate,
-  containsText = false,
   version = {
     major: shared.dots_js_spec_major(),
     minor: shared.dots_js_spec_minor(),
@@ -108,7 +106,6 @@ function putHeader(e, {
     value(version.major, 'version.major'),
     value(version.minor, 'version.minor'),
     value(version.update, 'version.update'),
-    containsText ? 1 : 0,
     value(columns, 'columns'),
     value(rows, 'rows'),
     value(frameRate, 'frameRate'),
@@ -259,7 +256,6 @@ export class Decoder {
             minor: e.dots_js_minor(),
             update: e.dots_js_update(),
           },
-          containsText: e.dots_js_contains_text() !== 0,
           columns: e.dots_js_columns(),
           rows: e.dots_js_rows(),
           frameRate: e.dots_js_frame_rate(),
@@ -329,8 +325,8 @@ export class Encoder {
   /**
    * Starts the stream.
    *
-   * @param {object} header columns, rows, frameRate, containsText
-   *        (default false) and version (default the specification's)
+   * @param {object} header columns, rows, frameRate and version
+   *        (default the specification's)
    * @returns {Uint8Array} the octets of the header
    * @throws {DotsError} if the header breaks a stream requirement
    */

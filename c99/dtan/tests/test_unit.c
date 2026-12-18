@@ -3,11 +3,11 @@
  * Copyright (c) 2026 Pawel Pajor
  *
  * The unit tests: one SUITE per unit, the reader, the writer, the
- * composer and the internal sub-APIs of dots.h.
+ * composer and the internal sub-APIs of dtan.h.
  */
 
-#define DOTS_IMPLEMENTATION
-#include "dots.h"
+#define DTAN_IMPLEMENTATION
+#include "dtan.h"
 
 #include "greatest.h"
 
@@ -16,9 +16,9 @@
 #include <string.h>
 
 TEST code_names(void) {
-  ASSERT_STR_EQ("OK", dots_code_name(DOTS_OK));
-  ASSERT_STR_EQ("INVALID_TEXT", dots_code_name(DOTS_INVALID_TEXT));
-  ASSERT_EQ(NULL, dots_code_name((enum dots_code)8));
+  ASSERT_STR_EQ("OK", dtan_code_name(DTAN_OK));
+  ASSERT_STR_EQ("INVALID_TEXT", dtan_code_name(DTAN_INVALID_TEXT));
+  ASSERT_EQ(NULL, dtan_code_name((enum dtan_code)8));
   PASS();
 }
 
@@ -27,14 +27,14 @@ TEST header(void) {
   static const unsigned char stream[] = {
       0x64, 0x74, 0x61, 0x6E, 0x00, 0x03, 0x85, 0x01, 0xC8, 0x01, 0x04,
       0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01, 0xFF};
-  struct dots_evt_reader reader;
-  struct dots_evt_event event;
+  struct dtan_evt_reader reader;
+  struct dtan_evt_event event;
   size_t used;
 
-  dots_evt_reader_init(&reader);
-  used = dots_evt_reader_feed(&reader, stream, sizeof stream, &event);
+  dtan_evt_reader_init(&reader);
+  used = dtan_evt_reader_feed(&reader, stream, sizeof stream, &event);
   ASSERT_EQ(sizeof stream - 1, used);
-  ASSERT_EQ(DOTS_EVT_EVENT_HEADER, event.type);
+  ASSERT_EQ(DTAN_EVT_EVENT_HEADER, event.type);
   ASSERT_EQ(0, event.header.version.major);
   ASSERT_EQ(3, event.header.version.minor);
   ASSERT_EQ(133, event.header.version.update);
@@ -49,13 +49,13 @@ TEST header_too_large(void) {
   static const unsigned char stream[] = {
       0x64, 0x74, 0x61, 0x6E, 0x00, 0x03, 0x00, 0x80, 0x80, 0x80,
       0x80, 0x10, 0x80, 0x80, 0x80, 0x80, 0x10, 0x00, 0xFF};
-  struct dots_evt_reader reader;
-  struct dots_evt_event event;
+  struct dtan_evt_reader reader;
+  struct dtan_evt_event event;
 
-  dots_evt_reader_init(&reader);
-  dots_evt_reader_feed(&reader, stream, sizeof stream, &event);
-  ASSERT_EQ(DOTS_EVT_EVENT_ERROR, event.type);
-  ASSERT_EQ(DOTS_TOO_LARGE, event.code);
+  dtan_evt_reader_init(&reader);
+  dtan_evt_reader_feed(&reader, stream, sizeof stream, &event);
+  ASSERT_EQ(DTAN_EVT_EVENT_ERROR, event.type);
+  ASSERT_EQ(DTAN_TOO_LARGE, event.code);
   ASSERT_EQ(12, event.offset);
   PASS();
 }
@@ -66,24 +66,24 @@ TEST events(void) {
       0x64, 0x74, 0x61, 0x6E, 0x00, 0x03, 0x00, 0x10, 0x04,
       0x0A, 0x01, 0x02, 0x03, 0x01, 0x02, 0x39, 0x47, 0xFE,
       0xFD, 0xFE, 0x02, 0x00, 0x00, 0x00, 0xFD, 0xFF, 0x05};
-  static const enum dots_evt_event_type types[] = {
-      DOTS_EVT_EVENT_HEADER,        DOTS_EVT_EVENT_FRAME,
-      DOTS_EVT_EVENT_RUN,           DOTS_EVT_EVENT_CHUNK,
-      DOTS_EVT_EVENT_END_OF_BLOCKS, DOTS_EVT_EVENT_END_OF_TEXT,
-      DOTS_EVT_EVENT_FRAME,         DOTS_EVT_EVENT_END_OF_BLOCKS,
-      DOTS_EVT_EVENT_RUN,           DOTS_EVT_EVENT_END_OF_TEXT,
-      DOTS_EVT_EVENT_END_OF_STREAM, DOTS_EVT_EVENT_NONE};
+  static const enum dtan_evt_event_type types[] = {
+      DTAN_EVT_EVENT_HEADER,        DTAN_EVT_EVENT_FRAME,
+      DTAN_EVT_EVENT_RUN,           DTAN_EVT_EVENT_CHUNK,
+      DTAN_EVT_EVENT_END_OF_BLOCKS, DTAN_EVT_EVENT_END_OF_TEXT,
+      DTAN_EVT_EVENT_FRAME,         DTAN_EVT_EVENT_END_OF_BLOCKS,
+      DTAN_EVT_EVENT_RUN,           DTAN_EVT_EVENT_END_OF_TEXT,
+      DTAN_EVT_EVENT_END_OF_STREAM, DTAN_EVT_EVENT_NONE};
   static const uint64_t offsets[] = {0,  10, 11, 15, 17, 18,
                                      19, 19, 20, 24, 25, 0};
-  struct dots_evt_reader reader;
-  struct dots_evt_event event;
+  struct dtan_evt_reader reader;
+  struct dtan_evt_event event;
   size_t at = 0;
   size_t i;
 
-  dots_evt_reader_init(&reader);
+  dtan_evt_reader_init(&reader);
   for (i = 0; i < sizeof types / sizeof types[0]; ++i) {
     at +=
-        dots_evt_reader_feed(&reader, stream + at, sizeof stream - at, &event);
+        dtan_evt_reader_feed(&reader, stream + at, sizeof stream - at, &event);
     ASSERT_EQ(types[i], event.type);
     ASSERT_EQ(offsets[i], event.offset);
     if (i == 1) {
@@ -104,8 +104,8 @@ TEST events(void) {
     }
   }
   ASSERT_EQ(sizeof stream, at);
-  dots_evt_reader_finish(&reader, &event);
-  ASSERT_EQ(DOTS_EVT_EVENT_END_OF_STREAM, event.type);
+  dtan_evt_reader_finish(&reader, &event);
+  ASSERT_EQ(DTAN_EVT_EVENT_END_OF_STREAM, event.type);
   ASSERT_EQ(25, event.offset);
   PASS();
 }
@@ -117,7 +117,7 @@ struct text_error_case {
   size_t size;
   unsigned char characters[4]; /* those before the error */
   size_t characters_size;
-  enum dots_code code;
+  enum dtan_code code;
   uint64_t offset;
 };
 
@@ -130,7 +130,7 @@ static const struct text_error_case text_error_cases[] = {
      24,
      {0x41, 0xE2, 0x82, 0xAC},
      4,
-     DOTS_INVALID_TEXT,
+     DTAN_INVALID_TEXT,
      19},
     /* "A€" at column 15 of 16: "€" is outside the grid */
     {"outside",
@@ -139,7 +139,7 @@ static const struct text_error_case text_error_cases[] = {
      21,
      {0x41},
      1,
-     DOTS_OUTSIDE_GRID,
+     DTAN_OUTSIDE_GRID,
      16}};
 
 /*
@@ -151,35 +151,35 @@ TEST text_error(const struct text_error_case *test) {
   size_t chunk;
 
   for (chunk = 1; chunk <= test->size; ++chunk) {
-    struct dots_evt_reader reader;
-    struct dots_evt_event event;
+    struct dtan_evt_reader reader;
+    struct dtan_evt_event event;
     unsigned char text[sizeof test->stream];
     size_t text_size = 0;
     size_t at = 0;
     int failed = 0;
 
     snprintf(message, sizeof message, "in chunks of %lu", (unsigned long)chunk);
-    dots_evt_reader_init(&reader);
+    dtan_evt_reader_init(&reader);
     while (at < test->size && !failed) {
       size_t end = at + chunk < test->size ? at + chunk : test->size;
 
       while (at < end && !failed) {
         size_t used =
-            dots_evt_reader_feed(&reader, test->stream + at, end - at, &event);
+            dtan_evt_reader_feed(&reader, test->stream + at, end - at, &event);
 
-        ASSERTm(message, used > 0 || event.type != DOTS_EVT_EVENT_NONE);
-        if (event.type == DOTS_EVT_EVENT_CHUNK) {
+        ASSERTm(message, used > 0 || event.type != DTAN_EVT_EVENT_NONE);
+        if (event.type == DTAN_EVT_EVENT_CHUNK) {
           ASSERT_EQm(message, 15 + text_size, event.offset);
           ASSERTm(message, text_size + event.chunk.size <= sizeof text);
           memcpy(text + text_size, event.chunk.octets, event.chunk.size);
           text_size += event.chunk.size;
         }
-        failed = event.type == DOTS_EVT_EVENT_ERROR;
+        failed = event.type == DTAN_EVT_EVENT_ERROR;
         at += used;
       }
     }
-    dots_evt_reader_finish(&reader, &event);
-    ASSERT_EQm(message, DOTS_EVT_EVENT_ERROR, event.type);
+    dtan_evt_reader_finish(&reader, &event);
+    ASSERT_EQm(message, DTAN_EVT_EVENT_ERROR, event.type);
     ASSERT_EQm(message, test->code, event.code);
     ASSERT_EQm(message, test->offset, event.offset);
     ASSERT_EQm(message, test->characters_size, text_size);
@@ -205,11 +205,11 @@ SUITE(reader) {
  * Events for the writer. Designated initializers are not C++11, so
  * each is made by a function.
  */
-static struct dots_evt_event header_event(uint64_t major, uint64_t minor,
+static struct dtan_evt_event header_event(uint64_t major, uint64_t minor,
                                           uint64_t columns, uint64_t rows) {
-  struct dots_evt_event event = DOTS_DETAIL_ZERO;
+  struct dtan_evt_event event = DTAN_DETAIL_ZERO;
 
-  event.type = DOTS_EVT_EVENT_HEADER;
+  event.type = DTAN_EVT_EVENT_HEADER;
   event.header.version.major = major;
   event.header.version.minor = minor;
   event.header.dimensions.x = columns;
@@ -218,19 +218,19 @@ static struct dots_evt_event header_event(uint64_t major, uint64_t minor,
   return event;
 }
 
-static struct dots_evt_event frame_event(bool clear) {
-  struct dots_evt_event event = DOTS_DETAIL_ZERO;
+static struct dtan_evt_event frame_event(bool clear) {
+  struct dtan_evt_event event = DTAN_DETAIL_ZERO;
 
-  event.type = DOTS_EVT_EVENT_FRAME;
+  event.type = DTAN_EVT_EVENT_FRAME;
   event.clear = clear;
   return event;
 }
 
-static struct dots_evt_event run_event(bool text, uint64_t x, uint64_t y,
+static struct dtan_evt_event run_event(bool text, uint64_t x, uint64_t y,
                                        uint64_t count) {
-  struct dots_evt_event event = DOTS_DETAIL_ZERO;
+  struct dtan_evt_event event = DTAN_DETAIL_ZERO;
 
-  event.type = DOTS_EVT_EVENT_RUN;
+  event.type = DTAN_EVT_EVENT_RUN;
   event.run.text = text;
   event.run.x = x;
   event.run.y = y;
@@ -238,34 +238,34 @@ static struct dots_evt_event run_event(bool text, uint64_t x, uint64_t y,
   return event;
 }
 
-static struct dots_evt_event chunk_event(const unsigned char *octets,
+static struct dtan_evt_event chunk_event(const unsigned char *octets,
                                          size_t size) {
-  struct dots_evt_event event = DOTS_DETAIL_ZERO;
+  struct dtan_evt_event event = DTAN_DETAIL_ZERO;
 
-  event.type = DOTS_EVT_EVENT_CHUNK;
+  event.type = DTAN_EVT_EVENT_CHUNK;
   event.chunk.octets = octets;
   event.chunk.size = size;
   return event;
 }
 
-static struct dots_evt_event token_event(enum dots_evt_event_type type) {
-  struct dots_evt_event event = DOTS_DETAIL_ZERO;
+static struct dtan_evt_event token_event(enum dtan_evt_event_type type) {
+  struct dtan_evt_event event = DTAN_DETAIL_ZERO;
 
   event.type = type;
   return event;
 }
 
 /* Writes an event, with room for any. */
-static struct dots_evt_writer_result put(struct dots_evt_writer *writer,
-                                         struct dots_evt_event event) {
-  unsigned char out[DOTS_EVT_WRITER_MAX];
+static struct dtan_evt_writer_result put(struct dtan_evt_writer *writer,
+                                         struct dtan_evt_event event) {
+  unsigned char out[DTAN_EVT_WRITER_MAX];
 
-  return dots_evt_writer_put(writer, &event, out, sizeof out);
+  return dtan_evt_writer_put(writer, &event, out, sizeof out);
 }
 
 /* Starts a stream of 16 x 4 cells, and a frame without a clear. */
-static void start(struct dots_evt_writer *writer) {
-  dots_evt_writer_init(writer);
+static void start(struct dtan_evt_writer *writer) {
+  dtan_evt_writer_init(writer);
   put(writer, header_event(0, 3, 16, 4));
   put(writer, frame_event(false));
 }
@@ -274,32 +274,32 @@ static void start(struct dots_evt_writer *writer) {
  * Writes an event and appends its octets to stream, which holds size
  * octets of capacity. Gives OK only if they fit.
  */
-static enum dots_evt_writer_status append(struct dots_evt_writer *writer,
-                                          const struct dots_evt_event *event,
+static enum dtan_evt_writer_status append(struct dtan_evt_writer *writer,
+                                          const struct dtan_evt_event *event,
                                           unsigned char *stream,
                                           size_t capacity, size_t *size) {
-  unsigned char out[DOTS_EVT_WRITER_MAX];
-  struct dots_evt_writer_result result =
-      dots_evt_writer_put(writer, event, out, sizeof out);
+  unsigned char out[DTAN_EVT_WRITER_MAX];
+  struct dtan_evt_writer_result result =
+      dtan_evt_writer_put(writer, event, out, sizeof out);
 
-  if (result.status != DOTS_EVT_WRITER_OK) {
+  if (result.status != DTAN_EVT_WRITER_OK) {
     return result.status;
   }
   if (result.size > capacity - *size) {
-    return DOTS_EVT_WRITER_NO_SPACE;
+    return DTAN_EVT_WRITER_NO_SPACE;
   }
   if (result.size > 0) {
     memcpy(stream + *size, result.octets, result.size);
   }
   *size += result.size;
-  return DOTS_EVT_WRITER_OK;
+  return DTAN_EVT_WRITER_OK;
 }
 
-#define ASSERT_WRITTEN(result) ASSERT_EQ(DOTS_EVT_WRITER_OK, (result).status)
+#define ASSERT_WRITTEN(result) ASSERT_EQ(DTAN_EVT_WRITER_OK, (result).status)
 
 #define ASSERT_REFUSED(status_, code_, result)                                 \
   do {                                                                         \
-    struct dots_evt_writer_result refused = (result);                          \
+    struct dtan_evt_writer_result refused = (result);                          \
                                                                                \
     ASSERT_EQ(status_, refused.status);                                        \
     ASSERT_EQ(code_, refused.code);                                            \
@@ -317,9 +317,9 @@ TEST writer_stream(void) {
       0x0A, 0x01, 0x02, 0x03, 0x01, 0x02, 0x39, 0x47, 0xFE,
       0xFD, 0xFE, 0x02, 0x00, 0x00, 0x00, 0xFD, 0xFF};
   static const unsigned char blocks[] = {0x39, 0x47};
-  struct dots_evt_event events[11];
+  struct dtan_evt_event events[11];
   unsigned char out[sizeof stream];
-  struct dots_evt_writer writer;
+  struct dtan_evt_writer writer;
   size_t size = 0;
   size_t i;
 
@@ -327,16 +327,16 @@ TEST writer_stream(void) {
   events[1] = frame_event(true);
   events[2] = run_event(false, 3, 1, 2);
   events[3] = chunk_event(blocks, sizeof blocks);
-  events[4] = token_event(DOTS_EVT_EVENT_END_OF_BLOCKS);
-  events[5] = token_event(DOTS_EVT_EVENT_END_OF_TEXT);
+  events[4] = token_event(DTAN_EVT_EVENT_END_OF_BLOCKS);
+  events[5] = token_event(DTAN_EVT_EVENT_END_OF_TEXT);
   events[6] = frame_event(false);
-  events[7] = token_event(DOTS_EVT_EVENT_END_OF_BLOCKS);
+  events[7] = token_event(DTAN_EVT_EVENT_END_OF_BLOCKS);
   events[8] = run_event(true, 0, 0, 0);
-  events[9] = token_event(DOTS_EVT_EVENT_END_OF_TEXT);
-  events[10] = token_event(DOTS_EVT_EVENT_END_OF_STREAM);
-  dots_evt_writer_init(&writer);
+  events[9] = token_event(DTAN_EVT_EVENT_END_OF_TEXT);
+  events[10] = token_event(DTAN_EVT_EVENT_END_OF_STREAM);
+  dtan_evt_writer_init(&writer);
   for (i = 0; i < sizeof events / sizeof events[0]; ++i) {
-    ASSERT_EQ(DOTS_EVT_WRITER_OK,
+    ASSERT_EQ(DTAN_EVT_WRITER_OK,
               append(&writer, &events[i], out, sizeof out, &size));
   }
   ASSERT_EQ(sizeof stream, size);
@@ -344,17 +344,17 @@ TEST writer_stream(void) {
   PASS();
 }
 
-/* A header of the most octets: DOTS_EVT_WRITER_MAX. */
+/* A header of the most octets: DTAN_EVT_WRITER_MAX. */
 TEST writer_max(void) {
-  struct dots_evt_event header = header_event(0, 3, 1, 1);
-  unsigned char out[DOTS_EVT_WRITER_MAX];
-  struct dots_evt_writer writer;
-  struct dots_evt_writer_result result;
+  struct dtan_evt_event header = header_event(0, 3, 1, 1);
+  unsigned char out[DTAN_EVT_WRITER_MAX];
+  struct dtan_evt_writer writer;
+  struct dtan_evt_writer_result result;
 
   header.header.version.update = UINT64_MAX;
   header.header.frame_rate = UINT64_MAX;
-  dots_evt_writer_init(&writer);
-  result = dots_evt_writer_put(&writer, &header, out, sizeof out);
+  dtan_evt_writer_init(&writer);
+  result = dtan_evt_writer_put(&writer, &header, out, sizeof out);
   ASSERT_WRITTEN(result);
   ASSERT_EQ(4 + 1 + 1 + 10 + 1 + 1 + 10, result.size);
   PASS();
@@ -363,51 +363,51 @@ TEST writer_max(void) {
 /* A character split across chunks. */
 TEST writer_split_text(void) {
   static const unsigned char euro[] = {0xE2, 0x82, 0xAC};
-  struct dots_evt_writer writer;
+  struct dtan_evt_writer writer;
   size_t i;
 
   start(&writer);
-  ASSERT_WRITTEN(put(&writer, token_event(DOTS_EVT_EVENT_END_OF_BLOCKS)));
+  ASSERT_WRITTEN(put(&writer, token_event(DTAN_EVT_EVENT_END_OF_BLOCKS)));
   ASSERT_WRITTEN(put(&writer, run_event(true, 15, 3, sizeof euro)));
   for (i = 0; i < sizeof euro; ++i) {
     ASSERT_WRITTEN(put(&writer, chunk_event(euro + i, 1)));
   }
-  ASSERT_WRITTEN(put(&writer, token_event(DOTS_EVT_EVENT_END_OF_TEXT)));
-  ASSERT_WRITTEN(put(&writer, token_event(DOTS_EVT_EVENT_END_OF_STREAM)));
+  ASSERT_WRITTEN(put(&writer, token_event(DTAN_EVT_EVENT_END_OF_TEXT)));
+  ASSERT_WRITTEN(put(&writer, token_event(DTAN_EVT_EVENT_END_OF_STREAM)));
   PASS();
 }
 
 /* Events the stream has no place for next. */
 TEST writer_out_of_order(void) {
   static const unsigned char block = 0;
-  struct dots_evt_writer writer;
+  struct dtan_evt_writer writer;
 
-  dots_evt_writer_init(&writer);
-  ASSERT_REFUSED(DOTS_EVT_WRITER_OUT_OF_ORDER, DOTS_OK,
+  dtan_evt_writer_init(&writer);
+  ASSERT_REFUSED(DTAN_EVT_WRITER_OUT_OF_ORDER, DTAN_OK,
                  put(&writer, frame_event(true)));
   start(&writer);
-  ASSERT_REFUSED(DOTS_EVT_WRITER_OUT_OF_ORDER, DOTS_OK,
+  ASSERT_REFUSED(DTAN_EVT_WRITER_OUT_OF_ORDER, DTAN_OK,
                  put(&writer, header_event(0, 3, 16, 4)));
-  ASSERT_REFUSED(DOTS_EVT_WRITER_OUT_OF_ORDER, DOTS_OK,
+  ASSERT_REFUSED(DTAN_EVT_WRITER_OUT_OF_ORDER, DTAN_OK,
                  put(&writer, frame_event(true)));
-  ASSERT_REFUSED(DOTS_EVT_WRITER_OUT_OF_ORDER, DOTS_OK,
-                 put(&writer, token_event(DOTS_EVT_EVENT_END_OF_STREAM)));
-  ASSERT_REFUSED(DOTS_EVT_WRITER_OUT_OF_ORDER, DOTS_OK,
+  ASSERT_REFUSED(DTAN_EVT_WRITER_OUT_OF_ORDER, DTAN_OK,
+                 put(&writer, token_event(DTAN_EVT_EVENT_END_OF_STREAM)));
+  ASSERT_REFUSED(DTAN_EVT_WRITER_OUT_OF_ORDER, DTAN_OK,
                  put(&writer, run_event(true, 0, 0, 1)));
-  ASSERT_REFUSED(DOTS_EVT_WRITER_OUT_OF_ORDER, DOTS_OK,
+  ASSERT_REFUSED(DTAN_EVT_WRITER_OUT_OF_ORDER, DTAN_OK,
                  put(&writer, chunk_event(&block, 1)));
-  ASSERT_REFUSED(DOTS_EVT_WRITER_OUT_OF_ORDER, DOTS_OK,
-                 put(&writer, token_event(DOTS_EVT_EVENT_END_OF_TEXT)));
-  ASSERT_REFUSED(DOTS_EVT_WRITER_OUT_OF_ORDER, DOTS_OK,
-                 put(&writer, token_event(DOTS_EVT_EVENT_NONE)));
-  ASSERT_REFUSED(DOTS_EVT_WRITER_OUT_OF_ORDER, DOTS_OK,
-                 put(&writer, token_event(DOTS_EVT_EVENT_ERROR)));
-  ASSERT_WRITTEN(put(&writer, token_event(DOTS_EVT_EVENT_END_OF_BLOCKS)));
-  ASSERT_REFUSED(DOTS_EVT_WRITER_OUT_OF_ORDER, DOTS_OK,
+  ASSERT_REFUSED(DTAN_EVT_WRITER_OUT_OF_ORDER, DTAN_OK,
+                 put(&writer, token_event(DTAN_EVT_EVENT_END_OF_TEXT)));
+  ASSERT_REFUSED(DTAN_EVT_WRITER_OUT_OF_ORDER, DTAN_OK,
+                 put(&writer, token_event(DTAN_EVT_EVENT_NONE)));
+  ASSERT_REFUSED(DTAN_EVT_WRITER_OUT_OF_ORDER, DTAN_OK,
+                 put(&writer, token_event(DTAN_EVT_EVENT_ERROR)));
+  ASSERT_WRITTEN(put(&writer, token_event(DTAN_EVT_EVENT_END_OF_BLOCKS)));
+  ASSERT_REFUSED(DTAN_EVT_WRITER_OUT_OF_ORDER, DTAN_OK,
                  put(&writer, run_event(false, 0, 0, 1)));
-  ASSERT_WRITTEN(put(&writer, token_event(DOTS_EVT_EVENT_END_OF_TEXT)));
-  ASSERT_WRITTEN(put(&writer, token_event(DOTS_EVT_EVENT_END_OF_STREAM)));
-  ASSERT_REFUSED(DOTS_EVT_WRITER_OUT_OF_ORDER, DOTS_OK,
+  ASSERT_WRITTEN(put(&writer, token_event(DTAN_EVT_EVENT_END_OF_TEXT)));
+  ASSERT_WRITTEN(put(&writer, token_event(DTAN_EVT_EVENT_END_OF_STREAM)));
+  ASSERT_REFUSED(DTAN_EVT_WRITER_OUT_OF_ORDER, DTAN_OK,
                  put(&writer, frame_event(true)));
   PASS();
 }
@@ -415,15 +415,15 @@ TEST writer_out_of_order(void) {
 /* A chunk past the count of its run, then one that fits. */
 TEST writer_past_count(void) {
   static const unsigned char blocks[] = {1, 2, 3};
-  struct dots_evt_writer writer;
+  struct dtan_evt_writer writer;
 
   start(&writer);
   ASSERT_WRITTEN(put(&writer, run_event(false, 0, 0, 2)));
   ASSERT_WRITTEN(put(&writer, chunk_event(blocks, 1)));
-  ASSERT_REFUSED(DOTS_EVT_WRITER_PAST_COUNT, DOTS_OK,
+  ASSERT_REFUSED(DTAN_EVT_WRITER_PAST_COUNT, DTAN_OK,
                  put(&writer, chunk_event(blocks, 2)));
   ASSERT_WRITTEN(put(&writer, chunk_event(blocks, 1)));
-  ASSERT_WRITTEN(put(&writer, token_event(DOTS_EVT_EVENT_END_OF_BLOCKS)));
+  ASSERT_WRITTEN(put(&writer, token_event(DTAN_EVT_EVENT_END_OF_BLOCKS)));
   PASS();
 }
 
@@ -433,22 +433,22 @@ TEST writer_past_count(void) {
  */
 TEST writer_no_space(void) {
   static const unsigned char blocks[] = {1, 2};
-  struct dots_evt_event header = header_event(0, 3, 16, 4);
-  struct dots_evt_event chunk = chunk_event(blocks, sizeof blocks);
-  unsigned char out[DOTS_EVT_WRITER_MAX];
-  struct dots_evt_writer writer;
-  struct dots_evt_writer_result result;
+  struct dtan_evt_event header = header_event(0, 3, 16, 4);
+  struct dtan_evt_event chunk = chunk_event(blocks, sizeof blocks);
+  unsigned char out[DTAN_EVT_WRITER_MAX];
+  struct dtan_evt_writer writer;
+  struct dtan_evt_writer_result result;
 
-  dots_evt_writer_init(&writer);
-  ASSERT_REFUSED(DOTS_EVT_WRITER_NO_SPACE, DOTS_OK,
-                 dots_evt_writer_put(&writer, &header, out, 9));
-  result = dots_evt_writer_put(&writer, &header, out, 10);
+  dtan_evt_writer_init(&writer);
+  ASSERT_REFUSED(DTAN_EVT_WRITER_NO_SPACE, DTAN_OK,
+                 dtan_evt_writer_put(&writer, &header, out, 9));
+  result = dtan_evt_writer_put(&writer, &header, out, 10);
   ASSERT_WRITTEN(result);
   ASSERT_EQ(out, result.octets);
   ASSERT_EQ(10, result.size);
   ASSERT_WRITTEN(put(&writer, frame_event(false)));
   ASSERT_WRITTEN(put(&writer, run_event(false, 0, 0, sizeof blocks)));
-  result = dots_evt_writer_put(&writer, &chunk, NULL, 0);
+  result = dtan_evt_writer_put(&writer, &chunk, NULL, 0);
   ASSERT_WRITTEN(result);
   ASSERT_EQ(blocks, result.octets);
   ASSERT_EQ(sizeof blocks, result.size);
@@ -457,19 +457,19 @@ TEST writer_no_space(void) {
 
 /* Headers that break HDR-1, HDR-3 and HDR-4. */
 TEST writer_ill_formed_header(void) {
-  struct dots_evt_writer writer;
+  struct dtan_evt_writer writer;
 
-  dots_evt_writer_init(&writer);
-  ASSERT_REFUSED(DOTS_EVT_WRITER_ILL_FORMED, DOTS_UNSUPPORTED_VERSION,
+  dtan_evt_writer_init(&writer);
+  ASSERT_REFUSED(DTAN_EVT_WRITER_ILL_FORMED, DTAN_UNSUPPORTED_VERSION,
                  put(&writer, header_event(1, 1, 16, 4)));
-  ASSERT_REFUSED(DOTS_EVT_WRITER_ILL_FORMED, DOTS_UNSUPPORTED_VERSION,
+  ASSERT_REFUSED(DTAN_EVT_WRITER_ILL_FORMED, DTAN_UNSUPPORTED_VERSION,
                  put(&writer, header_event(0, 1, 16, 4)));
-  ASSERT_REFUSED(DOTS_EVT_WRITER_ILL_FORMED, DOTS_INVALID_VALUE,
+  ASSERT_REFUSED(DTAN_EVT_WRITER_ILL_FORMED, DTAN_INVALID_VALUE,
                  put(&writer, header_event(0, 3, 0, 4)));
-  ASSERT_REFUSED(DOTS_EVT_WRITER_ILL_FORMED, DOTS_INVALID_VALUE,
+  ASSERT_REFUSED(DTAN_EVT_WRITER_ILL_FORMED, DTAN_INVALID_VALUE,
                  put(&writer, header_event(0, 3, 16, 0)));
   ASSERT_REFUSED(
-      DOTS_EVT_WRITER_ILL_FORMED, DOTS_TOO_LARGE,
+      DTAN_EVT_WRITER_ILL_FORMED, DTAN_TOO_LARGE,
       put(&writer, header_event(0, 3, UINT64_C(1) << 32, UINT64_C(1) << 32)));
   ASSERT_WRITTEN(put(
       &writer, header_event(0, 3, UINT64_C(1) << 32, (UINT64_C(1) << 32) - 1)));
@@ -481,31 +481,31 @@ TEST writer_ill_formed_run(void) {
   static const unsigned char blocks[] = {1, 2};
   static const unsigned char invalid[] = {0x41, 0xC0};
   static const unsigned char euro[] = {0xE2, 0x82, 0xAC};
-  struct dots_evt_writer writer;
+  struct dtan_evt_writer writer;
 
   start(&writer);
-  ASSERT_REFUSED(DOTS_EVT_WRITER_ILL_FORMED, DOTS_OUTSIDE_GRID,
+  ASSERT_REFUSED(DTAN_EVT_WRITER_ILL_FORMED, DTAN_OUTSIDE_GRID,
                  put(&writer, run_event(false, 16, 0, 1)));
-  ASSERT_REFUSED(DOTS_EVT_WRITER_ILL_FORMED, DOTS_OUTSIDE_GRID,
+  ASSERT_REFUSED(DTAN_EVT_WRITER_ILL_FORMED, DTAN_OUTSIDE_GRID,
                  put(&writer, run_event(false, 0, 4, 1)));
-  ASSERT_REFUSED(DOTS_EVT_WRITER_ILL_FORMED, DOTS_OUTSIDE_GRID,
+  ASSERT_REFUSED(DTAN_EVT_WRITER_ILL_FORMED, DTAN_OUTSIDE_GRID,
                  put(&writer, run_event(false, 15, 0, 2)));
   ASSERT_WRITTEN(put(&writer, run_event(false, 14, 0, sizeof blocks)));
   ASSERT_WRITTEN(put(&writer, chunk_event(blocks, sizeof blocks)));
 
   start(&writer);
-  ASSERT_WRITTEN(put(&writer, token_event(DOTS_EVT_EVENT_END_OF_BLOCKS)));
+  ASSERT_WRITTEN(put(&writer, token_event(DTAN_EVT_EVENT_END_OF_BLOCKS)));
   ASSERT_WRITTEN(put(&writer, run_event(true, 0, 0, sizeof invalid)));
-  ASSERT_REFUSED(DOTS_EVT_WRITER_ILL_FORMED, DOTS_INVALID_TEXT,
+  ASSERT_REFUSED(DTAN_EVT_WRITER_ILL_FORMED, DTAN_INVALID_TEXT,
                  put(&writer, chunk_event(invalid, sizeof invalid)));
   ASSERT_WRITTEN(put(&writer, chunk_event(invalid, 1)));
 
   start(&writer);
-  ASSERT_WRITTEN(put(&writer, token_event(DOTS_EVT_EVENT_END_OF_BLOCKS)));
+  ASSERT_WRITTEN(put(&writer, token_event(DTAN_EVT_EVENT_END_OF_BLOCKS)));
   ASSERT_WRITTEN(put(&writer, run_event(true, 0, 0, 2)));
-  ASSERT_REFUSED(DOTS_EVT_WRITER_ILL_FORMED, DOTS_INVALID_TEXT,
+  ASSERT_REFUSED(DTAN_EVT_WRITER_ILL_FORMED, DTAN_INVALID_TEXT,
                  put(&writer, chunk_event(euro, 2)));
-  ASSERT_REFUSED(DOTS_EVT_WRITER_ILL_FORMED, DOTS_INVALID_TEXT,
+  ASSERT_REFUSED(DTAN_EVT_WRITER_ILL_FORMED, DTAN_INVALID_TEXT,
                  put(&writer, chunk_event(euro, 1)));
   ASSERT_WRITTEN(put(&writer, chunk_event(blocks, 1)));
   PASS();
@@ -518,47 +518,47 @@ TEST writer_ill_formed_run(void) {
 TEST writer_dead_end(void) {
   static const unsigned char text[] = {0x41, 0x41, 0xE2, 0x82, 0xAC};
   static const unsigned char emoji[] = {0xF0, 0x9F, 0x98, 0x80};
-  struct dots_evt_writer writer;
+  struct dtan_evt_writer writer;
 
   start(&writer);
-  ASSERT_REFUSED(DOTS_EVT_WRITER_ILL_FORMED, DOTS_OUTSIDE_GRID,
+  ASSERT_REFUSED(DTAN_EVT_WRITER_ILL_FORMED, DTAN_OUTSIDE_GRID,
                  put(&writer, run_event(false, 14, 0, 3)));
   ASSERT_WRITTEN(put(&writer, run_event(false, 14, 0, 2)));
   ASSERT_WRITTEN(put(&writer, chunk_event(text, 1)));
   ASSERT_WRITTEN(put(&writer, chunk_event(text, 1)));
-  ASSERT_WRITTEN(put(&writer, token_event(DOTS_EVT_EVENT_END_OF_BLOCKS)));
-  ASSERT_REFUSED(DOTS_EVT_WRITER_ILL_FORMED, DOTS_OUTSIDE_GRID,
+  ASSERT_WRITTEN(put(&writer, token_event(DTAN_EVT_EVENT_END_OF_BLOCKS)));
+  ASSERT_REFUSED(DTAN_EVT_WRITER_ILL_FORMED, DTAN_OUTSIDE_GRID,
                  put(&writer, run_event(true, 14, 0, 9)));
   ASSERT_WRITTEN(put(&writer, run_event(true, 14, 0, 5)));
   /* "A" leaves 4 octets for 1 cell; "AA" would leave 3 for none */
-  ASSERT_REFUSED(DOTS_EVT_WRITER_ILL_FORMED, DOTS_OUTSIDE_GRID,
+  ASSERT_REFUSED(DTAN_EVT_WRITER_ILL_FORMED, DTAN_OUTSIDE_GRID,
                  put(&writer, chunk_event(text, 2)));
   ASSERT_WRITTEN(put(&writer, chunk_event(text, 1)));
   /* a 3-octet character in the last cell would leave 1 octet over */
-  ASSERT_REFUSED(DOTS_EVT_WRITER_ILL_FORMED, DOTS_OUTSIDE_GRID,
+  ASSERT_REFUSED(DTAN_EVT_WRITER_ILL_FORMED, DTAN_OUTSIDE_GRID,
                  put(&writer, chunk_event(text + 2, 1)));
   ASSERT_WRITTEN(put(&writer, chunk_event(emoji, 2)));
   ASSERT_WRITTEN(put(&writer, chunk_event(emoji + 2, 2)));
-  ASSERT_WRITTEN(put(&writer, token_event(DOTS_EVT_EVENT_END_OF_TEXT)));
+  ASSERT_WRITTEN(put(&writer, token_event(DTAN_EVT_EVENT_END_OF_TEXT)));
   PASS();
 }
 
 /* Events with their chunks merged: the octets of all in a row. */
 struct trace {
-  struct dots_evt_event events[16];
+  struct dtan_evt_event events[16];
   size_t count;
   unsigned char data[64];
   size_t size;
 };
 
 /* Adds an event other than NONE; returns 0 if the trace is full. */
-static int trace_add(struct trace *trace, const struct dots_evt_event *event) {
+static int trace_add(struct trace *trace, const struct dtan_evt_event *event) {
   size_t i;
 
-  if (event->type == DOTS_EVT_EVENT_NONE) {
+  if (event->type == DTAN_EVT_EVENT_NONE) {
     return 1;
   }
-  if (event->type == DOTS_EVT_EVENT_CHUNK) {
+  if (event->type == DTAN_EVT_EVENT_CHUNK) {
     if (trace->size + event->chunk.size > sizeof trace->data) {
       return 0;
     }
@@ -567,7 +567,7 @@ static int trace_add(struct trace *trace, const struct dots_evt_event *event) {
     }
     trace->size += event->chunk.size;
     if (trace->count > 0 &&
-        trace->events[trace->count - 1].type == DOTS_EVT_EVENT_CHUNK) {
+        trace->events[trace->count - 1].type == DTAN_EVT_EVENT_CHUNK) {
       return 1;
     }
   }
@@ -580,31 +580,31 @@ static int trace_add(struct trace *trace, const struct dots_evt_event *event) {
 }
 
 /* Whether two events of traces say the same, apart from offset. */
-static int same_event(const struct dots_evt_event *a,
-                      const struct dots_evt_event *b) {
+static int same_event(const struct dtan_evt_event *a,
+                      const struct dtan_evt_event *b) {
   if (a->type != b->type) {
     return 0;
   }
   switch (a->type) {
-  case DOTS_EVT_EVENT_HEADER:
+  case DTAN_EVT_EVENT_HEADER:
     return a->header.version.major == b->header.version.major &&
            a->header.version.minor == b->header.version.minor &&
            a->header.version.update == b->header.version.update &&
            a->header.dimensions.x == b->header.dimensions.x &&
            a->header.dimensions.y == b->header.dimensions.y &&
            a->header.frame_rate == b->header.frame_rate;
-  case DOTS_EVT_EVENT_FRAME:
+  case DTAN_EVT_EVENT_FRAME:
     return a->clear == b->clear;
-  case DOTS_EVT_EVENT_RUN:
+  case DTAN_EVT_EVENT_RUN:
     return a->run.text == b->run.text && a->run.x == b->run.x &&
            a->run.y == b->run.y && a->run.count == b->run.count;
-  case DOTS_EVT_EVENT_ERROR:
+  case DTAN_EVT_EVENT_ERROR:
     return a->code == b->code;
-  case DOTS_EVT_EVENT_NONE:
-  case DOTS_EVT_EVENT_CHUNK:
-  case DOTS_EVT_EVENT_END_OF_BLOCKS:
-  case DOTS_EVT_EVENT_END_OF_TEXT:
-  case DOTS_EVT_EVENT_END_OF_STREAM:
+  case DTAN_EVT_EVENT_NONE:
+  case DTAN_EVT_EVENT_CHUNK:
+  case DTAN_EVT_EVENT_END_OF_BLOCKS:
+  case DTAN_EVT_EVENT_END_OF_TEXT:
+  case DTAN_EVT_EVENT_END_OF_STREAM:
     return 1;
   }
   return 0;
@@ -620,10 +620,10 @@ TEST writer_then_reader(void) {
   static const unsigned char blocks[] = {0x01, 0x80, 0xFF, 0x00};
   static const unsigned char text[] = {0x41, 0xE2, 0x82, 0xAC,
                                        0xF0, 0x9F, 0x98, 0x80};
-  struct dots_evt_event events[16];
-  struct trace written = DOTS_DETAIL_ZERO;
+  struct dtan_evt_event events[16];
+  struct trace written = DTAN_DETAIL_ZERO;
   unsigned char stream[128];
-  struct dots_evt_writer writer;
+  struct dtan_evt_writer writer;
   size_t count = 0;
   size_t size = 0;
   size_t chunk;
@@ -634,43 +634,43 @@ TEST writer_then_reader(void) {
   events[count++] = run_event(false, 0, 0, sizeof blocks);
   events[count++] = chunk_event(blocks, 2);
   events[count++] = chunk_event(blocks + 2, 2);
-  events[count++] = token_event(DOTS_EVT_EVENT_END_OF_BLOCKS);
+  events[count++] = token_event(DTAN_EVT_EVENT_END_OF_BLOCKS);
   events[count++] = run_event(true, 1, 1, sizeof text);
   events[count++] = chunk_event(text, 2);
   events[count++] = chunk_event(text + 2, 1);
   events[count++] = chunk_event(text + 3, 3);
   events[count++] = chunk_event(text + 6, 2);
-  events[count++] = token_event(DOTS_EVT_EVENT_END_OF_TEXT);
+  events[count++] = token_event(DTAN_EVT_EVENT_END_OF_TEXT);
   events[count++] = frame_event(true);
-  events[count++] = token_event(DOTS_EVT_EVENT_END_OF_BLOCKS);
-  events[count++] = token_event(DOTS_EVT_EVENT_END_OF_TEXT);
-  events[count++] = token_event(DOTS_EVT_EVENT_END_OF_STREAM);
+  events[count++] = token_event(DTAN_EVT_EVENT_END_OF_BLOCKS);
+  events[count++] = token_event(DTAN_EVT_EVENT_END_OF_TEXT);
+  events[count++] = token_event(DTAN_EVT_EVENT_END_OF_STREAM);
 
-  dots_evt_writer_init(&writer);
+  dtan_evt_writer_init(&writer);
   for (i = 0; i < count; ++i) {
-    ASSERT_EQ(DOTS_EVT_WRITER_OK,
+    ASSERT_EQ(DTAN_EVT_WRITER_OK,
               append(&writer, &events[i], stream, sizeof stream, &size));
     ASSERT(trace_add(&written, &events[i]));
   }
 
   for (chunk = 1; chunk <= size; ++chunk) {
-    struct trace read = DOTS_DETAIL_ZERO;
-    struct dots_evt_reader reader;
-    struct dots_evt_event event;
+    struct trace read = DTAN_DETAIL_ZERO;
+    struct dtan_evt_reader reader;
+    struct dtan_evt_event event;
     size_t at = 0;
 
-    dots_evt_reader_init(&reader);
+    dtan_evt_reader_init(&reader);
     while (at < size) {
       size_t end = at + chunk < size ? at + chunk : size;
 
       while (at < end) {
-        at += dots_evt_reader_feed(&reader, stream + at, end - at, &event);
-        ASSERT(event.type != DOTS_EVT_EVENT_ERROR);
+        at += dtan_evt_reader_feed(&reader, stream + at, end - at, &event);
+        ASSERT(event.type != DTAN_EVT_EVENT_ERROR);
         ASSERT(trace_add(&read, &event));
       }
     }
-    dots_evt_reader_finish(&reader, &event);
-    ASSERT_EQ(DOTS_EVT_EVENT_END_OF_STREAM, event.type);
+    dtan_evt_reader_finish(&reader, &event);
+    ASSERT_EQ(DTAN_EVT_EVENT_END_OF_STREAM, event.type);
     ASSERT_EQ(written.count, read.count);
     for (i = 0; i < written.count; ++i) {
       ASSERT(same_event(&written.events[i], &read.events[i]));
@@ -699,74 +699,74 @@ struct leb128_case {
   const char *name;
   unsigned char octets[16];
   size_t size;
-  enum dots_detail_evt_leb128_reader_result result;
-  uint64_t value; /* if result is DOTS_DETAIL_EVT_LEB128_READER_DONE */
+  enum dtan_detail_evt_leb128_reader_result result;
+  uint64_t value; /* if result is DTAN_DETAIL_EVT_LEB128_READER_DONE */
 };
 
 static const struct leb128_case leb128_cases[] = {
-    {"zero", {0x00}, 1, DOTS_DETAIL_EVT_LEB128_READER_DONE, 0},
-    {"one-octet-max", {0x7F}, 1, DOTS_DETAIL_EVT_LEB128_READER_DONE, 0x7F},
-    {"two-octets", {0x80, 0x01}, 2, DOTS_DETAIL_EVT_LEB128_READER_DONE, 0x80},
+    {"zero", {0x00}, 1, DTAN_DETAIL_EVT_LEB128_READER_DONE, 0},
+    {"one-octet-max", {0x7F}, 1, DTAN_DETAIL_EVT_LEB128_READER_DONE, 0x7F},
+    {"two-octets", {0x80, 0x01}, 2, DTAN_DETAIL_EVT_LEB128_READER_DONE, 0x80},
     {"three-octets",
      {0xE5, 0x8E, 0x26},
      3,
-     DOTS_DETAIL_EVT_LEB128_READER_DONE,
+     DTAN_DETAIL_EVT_LEB128_READER_DONE,
      624485},
     {"zero-groups",
      {0x80, 0x80, 0x80, 0x01},
      4,
-     DOTS_DETAIL_EVT_LEB128_READER_DONE,
+     DTAN_DETAIL_EVT_LEB128_READER_DONE,
      UINT64_C(1) << 21},
     {"bit-63",
      {0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01},
      10,
-     DOTS_DETAIL_EVT_LEB128_READER_DONE,
+     DTAN_DETAIL_EVT_LEB128_READER_DONE,
      UINT64_C(1) << 63},
     {"max",
      {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01},
      10,
-     DOTS_DETAIL_EVT_LEB128_READER_DONE,
+     DTAN_DETAIL_EVT_LEB128_READER_DONE,
      UINT64_MAX},
     {"bit-64",
      {0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x02},
      10,
-     DOTS_DETAIL_EVT_LEB128_READER_TOO_LARGE,
+     DTAN_DETAIL_EVT_LEB128_READER_TOO_LARGE,
      0},
     {"tenth-octet-max",
      {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F},
      10,
-     DOTS_DETAIL_EVT_LEB128_READER_TOO_LARGE,
+     DTAN_DETAIL_EVT_LEB128_READER_TOO_LARGE,
      0},
     {"eleventh-octet",
      {0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01},
      11,
-     DOTS_DETAIL_EVT_LEB128_READER_TOO_LARGE,
+     DTAN_DETAIL_EVT_LEB128_READER_TOO_LARGE,
      0},
-    {"zero-tail", {0x80, 0x00}, 2, DOTS_DETAIL_EVT_LEB128_READER_MALFORMED, 0},
+    {"zero-tail", {0x80, 0x00}, 2, DTAN_DETAIL_EVT_LEB128_READER_MALFORMED, 0},
     {"zero-tail-past-tenth",
      {0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00},
      12,
-     DOTS_DETAIL_EVT_LEB128_READER_MALFORMED,
+     DTAN_DETAIL_EVT_LEB128_READER_MALFORMED,
      0},
     {"zero-tail-after-too-large",
      {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x82, 0x00},
      11,
-     DOTS_DETAIL_EVT_LEB128_READER_MALFORMED,
+     DTAN_DETAIL_EVT_LEB128_READER_MALFORMED,
      0}};
 
 /* Reads a leb128 at offset 1000, octet by octet. */
 TEST leb128_read(const struct leb128_case *test) {
-  struct dots_detail_evt_leb128_reader leb128 = DOTS_DETAIL_ZERO;
+  struct dtan_detail_evt_leb128_reader leb128 = DTAN_DETAIL_ZERO;
   size_t i;
 
   for (i = 0; i + 1 < test->size; ++i) {
-    ASSERT_EQ(DOTS_DETAIL_EVT_LEB128_READER_MORE,
-              dots_detail_evt_leb128_read(&leb128, test->octets[i], 1000 + i));
+    ASSERT_EQ(DTAN_DETAIL_EVT_LEB128_READER_MORE,
+              dtan_detail_evt_leb128_read(&leb128, test->octets[i], 1000 + i));
   }
   ASSERT_EQ(test->result,
-            dots_detail_evt_leb128_read(&leb128, test->octets[i], 1000 + i));
+            dtan_detail_evt_leb128_read(&leb128, test->octets[i], 1000 + i));
   ASSERT_EQ(1000, leb128.offset);
-  if (test->result == DOTS_DETAIL_EVT_LEB128_READER_DONE) {
+  if (test->result == DTAN_DETAIL_EVT_LEB128_READER_DONE) {
     ASSERT_EQ(test->value, leb128.value);
   }
   PASS();
@@ -776,21 +776,21 @@ TEST leb128_read(const struct leb128_case *test) {
 TEST leb128_write(const struct leb128_case *test) {
   unsigned char octets[10];
 
-  ASSERT_EQ(test->size, dots_detail_evt_leb128_write(test->value, octets));
+  ASSERT_EQ(test->size, dtan_detail_evt_leb128_write(test->value, octets));
   ASSERT_MEM_EQ(test->octets, octets, test->size);
   PASS();
 }
 
 /* A leb128 after a complete one starts anew. */
 TEST leb128_in_a_row(void) {
-  struct dots_detail_evt_leb128_reader leb128 = DOTS_DETAIL_ZERO;
+  struct dtan_detail_evt_leb128_reader leb128 = DTAN_DETAIL_ZERO;
 
-  ASSERT_EQ(DOTS_DETAIL_EVT_LEB128_READER_MORE,
-            dots_detail_evt_leb128_read(&leb128, 0x80, 0));
-  ASSERT_EQ(DOTS_DETAIL_EVT_LEB128_READER_DONE,
-            dots_detail_evt_leb128_read(&leb128, 0x01, 1));
-  ASSERT_EQ(DOTS_DETAIL_EVT_LEB128_READER_DONE,
-            dots_detail_evt_leb128_read(&leb128, 0x05, 2));
+  ASSERT_EQ(DTAN_DETAIL_EVT_LEB128_READER_MORE,
+            dtan_detail_evt_leb128_read(&leb128, 0x80, 0));
+  ASSERT_EQ(DTAN_DETAIL_EVT_LEB128_READER_DONE,
+            dtan_detail_evt_leb128_read(&leb128, 0x01, 1));
+  ASSERT_EQ(DTAN_DETAIL_EVT_LEB128_READER_DONE,
+            dtan_detail_evt_leb128_read(&leb128, 0x05, 2));
   ASSERT_EQ(2, leb128.offset);
   ASSERT_EQ(5, leb128.value);
   PASS();
@@ -805,7 +805,7 @@ SUITE(leb128) {
   }
   RUN_TEST(leb128_in_a_row);
   for (i = 0; i < sizeof leb128_cases / sizeof leb128_cases[0]; ++i) {
-    if (leb128_cases[i].result == DOTS_DETAIL_EVT_LEB128_READER_DONE) {
+    if (leb128_cases[i].result == DTAN_DETAIL_EVT_LEB128_READER_DONE) {
       greatest_set_test_suffix(leb128_cases[i].name);
       RUN_TEST1(leb128_write, &leb128_cases[i]);
     }
@@ -820,109 +820,109 @@ struct utf8_case {
   const char *name;
   unsigned char octets[4];
   size_t size;
-  enum dots_detail_evt_utf8_result result;
+  enum dtan_detail_evt_utf8_result result;
   unsigned length; /* 0 for an invalid first octet */
   uint32_t character;
 };
 
 static const struct utf8_case utf8_cases[] = {
-    {"one-octet-min", {0x00}, 1, DOTS_DETAIL_EVT_UTF8_DONE, 1, 0},
-    {"one-octet-max", {0x7F}, 1, DOTS_DETAIL_EVT_UTF8_DONE, 1, 0x7F},
-    {"two-octets-min", {0xC2, 0x80}, 2, DOTS_DETAIL_EVT_UTF8_DONE, 2, 0x80},
-    {"two-octets-max", {0xDF, 0xBF}, 2, DOTS_DETAIL_EVT_UTF8_DONE, 2, 0x7FF},
-    {"e0-min", {0xE0, 0xA0, 0x80}, 3, DOTS_DETAIL_EVT_UTF8_DONE, 3, 0x800},
-    {"euro", {0xE2, 0x82, 0xAC}, 3, DOTS_DETAIL_EVT_UTF8_DONE, 3, 0x20AC},
+    {"one-octet-min", {0x00}, 1, DTAN_DETAIL_EVT_UTF8_DONE, 1, 0},
+    {"one-octet-max", {0x7F}, 1, DTAN_DETAIL_EVT_UTF8_DONE, 1, 0x7F},
+    {"two-octets-min", {0xC2, 0x80}, 2, DTAN_DETAIL_EVT_UTF8_DONE, 2, 0x80},
+    {"two-octets-max", {0xDF, 0xBF}, 2, DTAN_DETAIL_EVT_UTF8_DONE, 2, 0x7FF},
+    {"e0-min", {0xE0, 0xA0, 0x80}, 3, DTAN_DETAIL_EVT_UTF8_DONE, 3, 0x800},
+    {"euro", {0xE2, 0x82, 0xAC}, 3, DTAN_DETAIL_EVT_UTF8_DONE, 3, 0x20AC},
     {"before-surrogates",
      {0xED, 0x9F, 0xBF},
      3,
-     DOTS_DETAIL_EVT_UTF8_DONE,
+     DTAN_DETAIL_EVT_UTF8_DONE,
      3,
      0xD7FF},
     {"after-surrogates",
      {0xEE, 0x80, 0x80},
      3,
-     DOTS_DETAIL_EVT_UTF8_DONE,
+     DTAN_DETAIL_EVT_UTF8_DONE,
      3,
      0xE000},
     {"three-octets-max",
      {0xEF, 0xBF, 0xBF},
      3,
-     DOTS_DETAIL_EVT_UTF8_DONE,
+     DTAN_DETAIL_EVT_UTF8_DONE,
      3,
      0xFFFF},
     {"f0-min",
      {0xF0, 0x90, 0x80, 0x80},
      4,
-     DOTS_DETAIL_EVT_UTF8_DONE,
+     DTAN_DETAIL_EVT_UTF8_DONE,
      4,
      0x10000},
-    {"f1", {0xF1, 0x80, 0x80, 0x80}, 4, DOTS_DETAIL_EVT_UTF8_DONE, 4, 0x40000},
+    {"f1", {0xF1, 0x80, 0x80, 0x80}, 4, DTAN_DETAIL_EVT_UTF8_DONE, 4, 0x40000},
     {"four-octets-max",
      {0xF4, 0x8F, 0xBF, 0xBF},
      4,
-     DOTS_DETAIL_EVT_UTF8_DONE,
+     DTAN_DETAIL_EVT_UTF8_DONE,
      4,
      0x10FFFF},
-    {"lead-80", {0x80}, 1, DOTS_DETAIL_EVT_UTF8_INVALID, 0, 0},
-    {"lead-bf", {0xBF}, 1, DOTS_DETAIL_EVT_UTF8_INVALID, 0, 0},
-    {"lead-c0", {0xC0}, 1, DOTS_DETAIL_EVT_UTF8_INVALID, 0, 0},
-    {"lead-c1", {0xC1}, 1, DOTS_DETAIL_EVT_UTF8_INVALID, 0, 0},
-    {"lead-f5", {0xF5}, 1, DOTS_DETAIL_EVT_UTF8_INVALID, 0, 0},
-    {"lead-ff", {0xFF}, 1, DOTS_DETAIL_EVT_UTF8_INVALID, 0, 0},
-    {"second-below-80", {0xC2, 0x7F}, 2, DOTS_DETAIL_EVT_UTF8_INVALID, 2, 0},
-    {"second-above-bf", {0xC2, 0xC0}, 2, DOTS_DETAIL_EVT_UTF8_INVALID, 2, 0},
-    {"e0-overlong", {0xE0, 0x9F}, 2, DOTS_DETAIL_EVT_UTF8_INVALID, 3, 0},
-    {"surrogate", {0xED, 0xA0}, 2, DOTS_DETAIL_EVT_UTF8_INVALID, 3, 0},
-    {"f0-overlong", {0xF0, 0x8F}, 2, DOTS_DETAIL_EVT_UTF8_INVALID, 4, 0},
-    {"above-10ffff", {0xF4, 0x90}, 2, DOTS_DETAIL_EVT_UTF8_INVALID, 4, 0},
-    {"third-octet", {0xE2, 0x82, 0x41}, 3, DOTS_DETAIL_EVT_UTF8_INVALID, 3, 0},
+    {"lead-80", {0x80}, 1, DTAN_DETAIL_EVT_UTF8_INVALID, 0, 0},
+    {"lead-bf", {0xBF}, 1, DTAN_DETAIL_EVT_UTF8_INVALID, 0, 0},
+    {"lead-c0", {0xC0}, 1, DTAN_DETAIL_EVT_UTF8_INVALID, 0, 0},
+    {"lead-c1", {0xC1}, 1, DTAN_DETAIL_EVT_UTF8_INVALID, 0, 0},
+    {"lead-f5", {0xF5}, 1, DTAN_DETAIL_EVT_UTF8_INVALID, 0, 0},
+    {"lead-ff", {0xFF}, 1, DTAN_DETAIL_EVT_UTF8_INVALID, 0, 0},
+    {"second-below-80", {0xC2, 0x7F}, 2, DTAN_DETAIL_EVT_UTF8_INVALID, 2, 0},
+    {"second-above-bf", {0xC2, 0xC0}, 2, DTAN_DETAIL_EVT_UTF8_INVALID, 2, 0},
+    {"e0-overlong", {0xE0, 0x9F}, 2, DTAN_DETAIL_EVT_UTF8_INVALID, 3, 0},
+    {"surrogate", {0xED, 0xA0}, 2, DTAN_DETAIL_EVT_UTF8_INVALID, 3, 0},
+    {"f0-overlong", {0xF0, 0x8F}, 2, DTAN_DETAIL_EVT_UTF8_INVALID, 4, 0},
+    {"above-10ffff", {0xF4, 0x90}, 2, DTAN_DETAIL_EVT_UTF8_INVALID, 4, 0},
+    {"third-octet", {0xE2, 0x82, 0x41}, 3, DTAN_DETAIL_EVT_UTF8_INVALID, 3, 0},
     {"fourth-octet",
      {0xF0, 0x90, 0x80, 0x41},
      4,
-     DOTS_DETAIL_EVT_UTF8_INVALID,
+     DTAN_DETAIL_EVT_UTF8_INVALID,
      4,
      0},
-    {"lead-after-lead", {0xE2, 0xE2}, 2, DOTS_DETAIL_EVT_UTF8_INVALID, 3, 0}};
+    {"lead-after-lead", {0xE2, 0xE2}, 2, DTAN_DETAIL_EVT_UTF8_INVALID, 3, 0}};
 
 /*
  * Pushes a UTF-8 sequence at offset 1000, octet by octet. The octets
  * before an invalid one stay in the sequence.
  */
 TEST utf8_push(const struct utf8_case *test) {
-  struct dots_detail_evt_utf8 utf8 = DOTS_DETAIL_ZERO;
+  struct dtan_detail_evt_utf8 utf8 = DTAN_DETAIL_ZERO;
   size_t kept =
-      test->result == DOTS_DETAIL_EVT_UTF8_DONE ? test->size : test->size - 1;
+      test->result == DTAN_DETAIL_EVT_UTF8_DONE ? test->size : test->size - 1;
   size_t i;
 
   for (i = 0; i + 1 < test->size; ++i) {
-    ASSERT_EQ(DOTS_DETAIL_EVT_UTF8_MORE,
-              dots_detail_evt_utf8_push(&utf8, test->octets[i], 1000 + i));
+    ASSERT_EQ(DTAN_DETAIL_EVT_UTF8_MORE,
+              dtan_detail_evt_utf8_push(&utf8, test->octets[i], 1000 + i));
   }
   ASSERT_EQ(test->result,
-            dots_detail_evt_utf8_push(&utf8, test->octets[i], 1000 + i));
+            dtan_detail_evt_utf8_push(&utf8, test->octets[i], 1000 + i));
   ASSERT_EQ(1000, utf8.offset);
   ASSERT_EQ(test->length, utf8.length);
   ASSERT_EQ(kept, utf8.size);
   ASSERT_MEM_EQ(test->octets, utf8.octets, kept);
-  if (test->result == DOTS_DETAIL_EVT_UTF8_DONE) {
+  if (test->result == DTAN_DETAIL_EVT_UTF8_DONE) {
     ASSERT_EQ(test->character,
-              dots_detail_evt_utf8_decode(utf8.octets, utf8.length));
+              dtan_detail_evt_utf8_decode(utf8.octets, utf8.length));
   }
   PASS();
 }
 
 /* A sequence after a complete one starts anew. */
 TEST utf8_in_a_row(void) {
-  struct dots_detail_evt_utf8 utf8 = DOTS_DETAIL_ZERO;
+  struct dtan_detail_evt_utf8 utf8 = DTAN_DETAIL_ZERO;
 
-  ASSERT_EQ(DOTS_DETAIL_EVT_UTF8_MORE,
-            dots_detail_evt_utf8_push(&utf8, 0xE2, 0));
-  ASSERT_EQ(DOTS_DETAIL_EVT_UTF8_MORE,
-            dots_detail_evt_utf8_push(&utf8, 0x82, 1));
-  ASSERT_EQ(DOTS_DETAIL_EVT_UTF8_DONE,
-            dots_detail_evt_utf8_push(&utf8, 0xAC, 2));
-  ASSERT_EQ(DOTS_DETAIL_EVT_UTF8_DONE,
-            dots_detail_evt_utf8_push(&utf8, 0x41, 3));
+  ASSERT_EQ(DTAN_DETAIL_EVT_UTF8_MORE,
+            dtan_detail_evt_utf8_push(&utf8, 0xE2, 0));
+  ASSERT_EQ(DTAN_DETAIL_EVT_UTF8_MORE,
+            dtan_detail_evt_utf8_push(&utf8, 0x82, 1));
+  ASSERT_EQ(DTAN_DETAIL_EVT_UTF8_DONE,
+            dtan_detail_evt_utf8_push(&utf8, 0xAC, 2));
+  ASSERT_EQ(DTAN_DETAIL_EVT_UTF8_DONE,
+            dtan_detail_evt_utf8_push(&utf8, 0x41, 3));
   ASSERT_EQ(3, utf8.offset);
   ASSERT_EQ(1, utf8.length);
   ASSERT_EQ(1, utf8.size);
@@ -947,33 +947,33 @@ SUITE(utf8) {
  * refused the cells.
  */
 static int compose(const unsigned char *stream, size_t size, size_t chunk,
-                   struct dots_cell *cells, size_t count, size_t watched,
-                   struct dots_cell after[4], size_t *frames) {
-  struct dots_evt_reader reader;
-  struct dots_evt_composer composer;
+                   struct dtan_cell *cells, size_t count, size_t watched,
+                   struct dtan_cell after[4], size_t *frames) {
+  struct dtan_evt_reader reader;
+  struct dtan_evt_composer composer;
   size_t at = 0;
 
   *frames = 0;
-  dots_evt_reader_init(&reader);
+  dtan_evt_reader_init(&reader);
   while (at < size) {
     size_t end = at + chunk < size ? at + chunk : size;
 
     while (at < end) {
-      struct dots_evt_event event;
+      struct dtan_evt_event event;
       size_t used =
-          dots_evt_reader_feed(&reader, stream + at, end - at, &event);
+          dtan_evt_reader_feed(&reader, stream + at, end - at, &event);
 
-      if (event.type == DOTS_EVT_EVENT_ERROR) {
+      if (event.type == DTAN_EVT_EVENT_ERROR) {
         return 0;
       }
-      if (event.type == DOTS_EVT_EVENT_HEADER) {
-        if (!dots_evt_composer_init(&composer, &event.header, cells, count)) {
+      if (event.type == DTAN_EVT_EVENT_HEADER) {
+        if (!dtan_evt_composer_init(&composer, &event.header, cells, count)) {
           return 0;
         }
       } else {
-        dots_evt_composer_apply(&composer, &event);
+        dtan_evt_composer_apply(&composer, &event);
       }
-      if (event.type == DOTS_EVT_EVENT_END_OF_TEXT && *frames < 4) {
+      if (event.type == DTAN_EVT_EVENT_END_OF_TEXT && *frames < 4) {
         after[*frames] = cells[watched];
         ++*frames;
       }
@@ -984,7 +984,7 @@ static int compose(const unsigned char *stream, size_t size, size_t chunk,
 }
 
 /*
- * The example of Section 6 of dots-content.md, at cell (3, 0): a block,
+ * The example of Section 6 of dtan/content.md, at cell (3, 0): a block,
  * then a character, then the eraser, then a clear.
  */
 TEST composer_example(void) {
@@ -992,8 +992,8 @@ TEST composer_example(void) {
       0x64, 0x74, 0x61, 0x6E, 0x00, 0x03, 0x00, 0x10, 0x04, 0x0A, 0x02,
       0x03, 0x00, 0x01, 0xFF, 0xFE, 0x02, 0x03, 0x00, 0x01, 0x41, 0xFD,
       0xFE, 0x02, 0x03, 0x00, 0x01, 0x00, 0xFD, 0x01, 0xFE, 0xFD, 0xFF};
-  struct dots_cell cells[64];
-  struct dots_cell after[4];
+  struct dtan_cell cells[64];
+  struct dtan_cell after[4];
   size_t frames;
   size_t chunk;
 
@@ -1017,8 +1017,8 @@ TEST composer_characters(void) {
       0xFE, 0x02, 0x00, 0x01, 0x0D, 0xC3, 0xA9, 0xE2, 0x82, 0xAC,
       0xF0, 0x9F, 0x98, 0x80, 0xF4, 0x8F, 0xBF, 0xBF, 0xFD, 0xFF};
   static const uint32_t characters[] = {0xE9, 0x20AC, 0x1F600, 0x10FFFF, 0};
-  struct dots_cell cells[64];
-  struct dots_cell after[4];
+  struct dtan_cell cells[64];
+  struct dtan_cell after[4];
   size_t frames;
   size_t chunk;
   size_t i;
@@ -1034,9 +1034,9 @@ TEST composer_characters(void) {
 
 /* Too few cells are refused, and left as they are. */
 TEST composer_count(void) {
-  struct dots_header header = DOTS_DETAIL_ZERO;
-  struct dots_evt_composer composer;
-  struct dots_cell cells[64];
+  struct dtan_header header = DTAN_DETAIL_ZERO;
+  struct dtan_evt_composer composer;
+  struct dtan_cell cells[64];
   size_t i;
 
   for (i = 0; i < 64; ++i) {
@@ -1045,29 +1045,29 @@ TEST composer_count(void) {
   }
   header.dimensions.x = 16;
   header.dimensions.y = 4;
-  ASSERT_FALSE(dots_evt_composer_init(&composer, &header, cells, 63));
+  ASSERT_FALSE(dtan_evt_composer_init(&composer, &header, cells, 63));
   for (i = 0; i < 64; ++i) {
     ASSERT_EQ(0x55, cells[i].block);
     ASSERT_EQ(0x41, cells[i].character);
   }
-  ASSERT(dots_evt_composer_init(&composer, &header, cells, 64));
+  ASSERT(dtan_evt_composer_init(&composer, &header, cells, 64));
   ASSERT_EQ(0x00, cells[63].block);
   ASSERT_EQ(0, cells[63].character);
   PASS();
 }
 
-/* Section 5 of dots-content.md: each bit, and its example 0x39. */
+/* Section 5 of dtan/content.md: each bit, and its example 0x39. */
 TEST braille(void) {
   static const uint32_t bits[8] = {0x2801, 0x2808, 0x2802, 0x2810,
                                    0x2804, 0x2820, 0x2840, 0x2880};
   unsigned n;
 
-  ASSERT_EQ(0x2800, dots_braille(0x00));
+  ASSERT_EQ(0x2800, dtan_braille(0x00));
   for (n = 0; n < 8; ++n) {
-    ASSERT_EQ(bits[n], dots_braille((unsigned char)(1u << n)));
+    ASSERT_EQ(bits[n], dtan_braille((unsigned char)(1u << n)));
   }
-  ASSERT_EQ(0x2835, dots_braille(0x39));
-  ASSERT_EQ(0x28FF, dots_braille(0xFF));
+  ASSERT_EQ(0x2835, dtan_braille(0x39));
+  ASSERT_EQ(0x28FF, dtan_braille(0xFF));
   PASS();
 }
 

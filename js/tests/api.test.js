@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 import { Code, Composer, Decoder, DotsError, Encoder } from '../src/index.js';
 
-const header = { columns: 4, rows: 2, frameRate: 10, containsText: true };
+const header = { columns: 4, rows: 2, frameRate: 10 };
 const outside = { blocks: [{ x: 9, y: 0, blocks: [1] }] };
 
 const failsWith = (code) => (error) =>

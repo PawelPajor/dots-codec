@@ -8,14 +8,14 @@
  * The state of a leb128 being read.
  */
 
-#ifndef DOTS_LEB128_H
-#define DOTS_LEB128_H
+#ifndef DTAN_LEB128_H
+#define DTAN_LEB128_H
 
 #include <stdbool.h>
 #include <stdint.h>
 
 /** A leb128, read one octet at a time. */
-struct dots_detail_evt_leb128_reader {
+struct dtan_detail_evt_leb128_reader {
   uint64_t value;  /**< its value, so far */
   uint64_t offset; /**< its offset */
   unsigned shift;  /**< the shift of its next octet; 0 before its first */
@@ -23,18 +23,18 @@ struct dots_detail_evt_leb128_reader {
 };
 
 /** What an octet does to a leb128. */
-enum dots_detail_evt_leb128_reader_result {
+enum dtan_detail_evt_leb128_reader_result {
   /** the leb128 continues */
-  DOTS_DETAIL_EVT_LEB128_READER_MORE,
+  DTAN_DETAIL_EVT_LEB128_READER_MORE,
 
   /** the leb128 ends: its value is in value */
-  DOTS_DETAIL_EVT_LEB128_READER_DONE,
+  DTAN_DETAIL_EVT_LEB128_READER_DONE,
 
   /** the octet is a 0x00 tail */
-  DOTS_DETAIL_EVT_LEB128_READER_MALFORMED,
+  DTAN_DETAIL_EVT_LEB128_READER_MALFORMED,
 
   /** the leb128 ends, above MAX_VALUE */
-  DOTS_DETAIL_EVT_LEB128_READER_TOO_LARGE
+  DTAN_DETAIL_EVT_LEB128_READER_TOO_LARGE
 };
 
-#endif /* DOTS_LEB128_H */
+#endif /* DTAN_LEB128_H */

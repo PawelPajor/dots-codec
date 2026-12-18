@@ -22,12 +22,11 @@ function leb128(value) {
   return octets;
 }
 
-// A stream of 16 x 4 cells, no text, no frames, with this frame rate.
+// A stream of 16 x 4 cells, no frames, with this frame rate.
 function stream(frameRate) {
   return new Uint8Array([
-    0x64, 0x6f, 0x74, 0x73, // fourcc "dots"
-    0x00, 0x02, 0x00, // dots-version 0.2.0
-    0x00, // flags
+    0x64, 0x74, 0x61, 0x6e, // fourcc "dtan"
+    0x00, 0x03, 0x00, // dtan-version 0.3.0
     0x10, 0x04, // dimensions
     ...leb128(frameRate),
     0xff, // end-of-stream

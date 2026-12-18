@@ -8,19 +8,19 @@
  * Result codes.
  */
 
-#ifndef DOTS_CODE_H
-#define DOTS_CODE_H
+#ifndef DTAN_CODE_H
+#define DTAN_CODE_H
 
 /** Result codes, with the values of the specification. */
-enum dots_code {
-  DOTS_OK = 0,
-  DOTS_UNSUPPORTED_VERSION = 1,
-  DOTS_INVALID_VALUE = 2,
-  DOTS_OUTSIDE_GRID = 3,
-  DOTS_TRUNCATED = 4,
-  DOTS_MALFORMED = 5,
-  DOTS_TOO_LARGE = 6,
-  DOTS_INVALID_TEXT = 7
+enum dtan_code {
+  DTAN_OK = 0,
+  DTAN_UNSUPPORTED_VERSION = 1,
+  DTAN_INVALID_VALUE = 2,
+  DTAN_OUTSIDE_GRID = 3,
+  DTAN_TRUNCATED = 4,
+  DTAN_MALFORMED = 5,
+  DTAN_TOO_LARGE = 6,
+  DTAN_INVALID_TEXT = 7
 };
 
 /**
@@ -29,6 +29,6 @@ enum dots_code {
  * @param code a code
  * @return its name, or NULL if the code is unknown
  */
-const char *dots_code_name(enum dots_code code);
+const char *dtan_code_name(enum dtan_code code);
 
-#endif /* DOTS_CODE_H */
+#endif /* DTAN_CODE_H */

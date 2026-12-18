@@ -10,7 +10,7 @@
 Readers and writers of [DOTS](https://github.com/PawelPajor/dots-stream)
 streams, one per language, each written from the specification.
 
-- [C99](c99/index.html)
+- [C99, DTAN](c99/dtan/index.html)
 - [C++23](cpp23/index.html)
 
 <!--

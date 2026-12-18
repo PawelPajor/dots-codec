@@ -8,8 +8,8 @@
  * Reads and writes leb128s.
  */
 
-#ifndef DOTS_LEB128_INC
-#define DOTS_LEB128_INC
+#ifndef DTAN_LEB128_INC
+#define DTAN_LEB128_INC
 
 #include <stddef.h>
 
@@ -25,11 +25,11 @@
  * @param offset the offset of the octet
  * @return what the octet does to the leb128
  */
-static enum dots_detail_evt_leb128_reader_result
-dots_detail_evt_leb128_read(struct dots_detail_evt_leb128_reader *leb128,
+static enum dtan_detail_evt_leb128_reader_result
+dtan_detail_evt_leb128_read(struct dtan_detail_evt_leb128_reader *leb128,
                             unsigned char octet, uint64_t offset) {
   uint64_t bits = octet & 0x7F;
-  enum dots_detail_evt_leb128_reader_result result;
+  enum dtan_detail_evt_leb128_reader_result result;
 
   if (leb128->shift == 0) {
     leb128->offset = offset;
@@ -48,13 +48,13 @@ dots_detail_evt_leb128_read(struct dots_detail_evt_leb128_reader *leb128,
     if (leb128->shift < 64) {
       leb128->shift += 7;
     }
-    return DOTS_DETAIL_EVT_LEB128_READER_MORE;
+    return DTAN_DETAIL_EVT_LEB128_READER_MORE;
   }
   if (octet == 0 && leb128->shift != 0) {
-    return DOTS_DETAIL_EVT_LEB128_READER_MALFORMED;
+    return DTAN_DETAIL_EVT_LEB128_READER_MALFORMED;
   }
-  result = leb128->too_large ? DOTS_DETAIL_EVT_LEB128_READER_TOO_LARGE
-                             : DOTS_DETAIL_EVT_LEB128_READER_DONE;
+  result = leb128->too_large ? DTAN_DETAIL_EVT_LEB128_READER_TOO_LARGE
+                             : DTAN_DETAIL_EVT_LEB128_READER_DONE;
   leb128->shift = 0;
   return result;
 }
@@ -66,7 +66,7 @@ dots_detail_evt_leb128_read(struct dots_detail_evt_leb128_reader *leb128,
  * @param[out] out where its octets go: room for 10
  * @return the number of octets written, 1 to 10
  */
-static size_t dots_detail_evt_leb128_write(uint64_t value, unsigned char *out) {
+static size_t dtan_detail_evt_leb128_write(uint64_t value, unsigned char *out) {
   size_t size = 0;
 
   while (value > 0x7F) {
@@ -78,4 +78,4 @@ static size_t dots_detail_evt_leb128_write(uint64_t value, unsigned char *out) {
   return size + 1;
 }
 
-#endif /* DOTS_LEB128_INC */
+#endif /* DTAN_LEB128_INC */

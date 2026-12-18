@@ -8,8 +8,8 @@
  * Usage: event_read <file.dtan>
  */
 
-#define DOTS_IMPLEMENTATION
-#include <dots.h>
+#define DTAN_IMPLEMENTATION
+#include <dtan.h>
 
 #include <stdint.h>
 #include <stdio.h>
@@ -18,8 +18,8 @@
 
 /* The state of the grid, and what is printed of it. */
 struct player {
-  struct dots_evt_composer composer;
-  struct dots_cell *cells; /* free them with free */
+  struct dtan_evt_composer composer;
+  struct dtan_cell *cells; /* free them with free */
   size_t columns;
   size_t rows;
   bool first; /* no frame printed yet */
@@ -49,19 +49,19 @@ static void print_utf8(uint32_t point) {
  * false, and says so, if calloc fails.
  */
 static bool player_start(struct player *player,
-                         const struct dots_header *header) {
+                         const struct dtan_header *header) {
   size_t count;
 
   player->first = true;
   player->columns = (size_t)header->dimensions.x;
   player->rows = (size_t)header->dimensions.y;
   count = player->columns * player->rows;
-  player->cells = (struct dots_cell *)calloc(count, sizeof *player->cells);
+  player->cells = (struct dtan_cell *)calloc(count, sizeof *player->cells);
   if (player->cells == NULL) {
     fputs("out of memory\n", stderr);
     return false;
   }
-  dots_evt_composer_init(&player->composer, header, player->cells, count);
+  dtan_evt_composer_init(&player->composer, header, player->cells, count);
   return true;
 }
 
@@ -80,10 +80,10 @@ static void player_print(struct player *player) {
     size_t x;
 
     for (x = 0; x < player->columns; ++x) {
-      const struct dots_cell *cell = &player->cells[y * player->columns + x];
+      const struct dtan_cell *cell = &player->cells[y * player->columns + x];
 
       print_utf8(cell->character != 0 ? cell->character
-                                      : dots_braille(cell->block));
+                                      : dtan_braille(cell->block));
     }
     putchar('\n');
   }
@@ -94,21 +94,21 @@ enum next { NEXT_MORE, NEXT_DONE, NEXT_FAIL };
 
 /* Handles an event of the reader. */
 static enum next handle(struct player *player,
-                        const struct dots_evt_event *event) {
+                        const struct dtan_evt_event *event) {
   switch (event->type) {
-  case DOTS_EVT_EVENT_NONE:
+  case DTAN_EVT_EVENT_NONE:
     return NEXT_MORE;
-  case DOTS_EVT_EVENT_HEADER:
+  case DTAN_EVT_EVENT_HEADER:
     return player_start(player, &event->header) ? NEXT_MORE : NEXT_FAIL;
-  case DOTS_EVT_EVENT_END_OF_STREAM:
+  case DTAN_EVT_EVENT_END_OF_STREAM:
     return NEXT_DONE;
-  case DOTS_EVT_EVENT_ERROR:
+  case DTAN_EVT_EVENT_ERROR:
     fprintf(stderr, "ill-formed: %s at offset %llu\n",
-            dots_code_name(event->code), (unsigned long long)event->offset);
+            dtan_code_name(event->code), (unsigned long long)event->offset);
     return NEXT_FAIL;
   default:
-    dots_evt_composer_apply(&player->composer, event);
-    if (event->type == DOTS_EVT_EVENT_END_OF_TEXT) {
+    dtan_evt_composer_apply(&player->composer, event);
+    if (event->type == DTAN_EVT_EVENT_END_OF_TEXT) {
       player_print(player);
     }
     return NEXT_MORE;
@@ -117,8 +117,8 @@ static enum next handle(struct player *player,
 
 int main(int argc, char **argv) {
   unsigned char buffer[4096];
-  struct dots_evt_reader reader;
-  struct dots_evt_event event;
+  struct dtan_evt_reader reader;
+  struct dtan_evt_event event;
   struct player player;
   enum next next = NEXT_MORE;
   FILE *file;
@@ -133,7 +133,7 @@ int main(int argc, char **argv) {
     return EXIT_FAILURE;
   }
   memset(&player, 0, sizeof player); /* no cells before the header */
-  dots_evt_reader_init(&reader);
+  dtan_evt_reader_init(&reader);
 
   /* Feed the file in buffers, an event per call, up to its end. */
   while (next == NEXT_MORE) {
@@ -146,12 +146,12 @@ int main(int argc, char **argv) {
         next = NEXT_FAIL;
         break;
       }
-      dots_evt_reader_finish(&reader, &event);
+      dtan_evt_reader_finish(&reader, &event);
       next = handle(&player, &event);
       break;
     }
     while (size > 0 && next == NEXT_MORE) {
-      size_t used = dots_evt_reader_feed(&reader, data, size, &event);
+      size_t used = dtan_evt_reader_feed(&reader, data, size, &event);
 
       data += used;
       size -= used;

@@ -50,7 +50,7 @@ cmake -P docs/build.cmake   # writes build/site/index.html
 
 ```
 spec/        the specification (dots-stream), pinned to a tag
-c99/         C99 port
+c99/         C99 port, one directory per flavour
 cpp23/       C++23 port
 python/      Python port
 csharp/      C# port

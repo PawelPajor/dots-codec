@@ -3,9 +3,10 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 Copyright (c) 2026 Pawel Pajor
 -->
 
-# c99
+# c99/dtan
 
-C99 port: a single header, `dots.h`, with no dependencies and no allocation required.
+C99 port of DTAN: a single header, `dtan.h`, with no dependencies and no
+allocation required.
 
 ## Building
 
@@ -19,23 +20,23 @@ cmake -S tests/package -B build-package -DCMAKE_PREFIX_PATH="$PWD/install" \
 
 ## Source
 
-`dots.h` is generated from the parts in `src`: edit those, then run
+`dtan.h` is generated from the parts in `src`: edit those, then run
 
 ```sh
 cmake -P cmake/amalgamate.cmake
 ```
 
 A part is a pair: `x.h`, its interface, and `x.inc`, its implementation.
-The tests build against the parts; CI checks that `dots.h` is
+The tests build against the parts; CI checks that `dtan.h` is
 generated from them.
 
 ## Documentation
 
-The documentation of `dots.h`, from its Doxygen comments, is at
-<https://pawelpajor.github.io/dots-codec/c99/>, built from `main`.
+The documentation of `dtan.h`, from its Doxygen comments, is at
+<https://pawelpajor.github.io/dots-codec/c99/dtan/>, built from `main`.
 
 With [Doxygen](https://www.doxygen.nl) installed, `cmake --build build --target docs`
-writes the documentation of `dots.h` to `build/html/index.html`. A
+writes the documentation of `dtan.h` to `build/html/index.html`. A
 documentation error, such as a `@param` naming no parameter, fails
 the build.
 
@@ -73,12 +74,12 @@ ctest --test-dir build -N                # list the tests
 The port is correct when every test passes.
 
 - Acceptance tests: one per case of the
-  [validation suite](../spec/dtan/validation-suite/README.md),
+  [validation suite](../../spec/dtan/validation-suite/README.md),
   `acceptance/<accept|reject>/<case>`, made when configuring.
 - Unit tests: one per `SUITE` of `tests/test_unit.c` and language,
   `unit/<suite>` and `unit-cpp/<suite>`.
 - Examples: the writer writes its stream, and the reader reads it and
-  the spec's [full example](../spec/dtan/examples/full.txt):
+  the spec's [full example](../../spec/dtan/examples/full.txt):
   `example/<name>`.
 
 To run them without CTest, for instance under a debugger:

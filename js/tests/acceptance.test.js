@@ -30,16 +30,16 @@ import {
 } from '../src/index.js';
 
 const spec = fileURLToPath(new URL('../../spec/', import.meta.url));
-const suite = join(spec, 'validation-suite');
-const unsupported = join(suite, 'accept', 'leb128-max.dots');
+const suite = join(spec, 'dtan', 'validation-suite');
+const unsupported = join(suite, 'accept', 'leb128-max.dtan');
 
 const streams = [
   join(suite, 'accept'),
   join(suite, 'reject'),
-  join(spec, 'examples'),
+  join(spec, 'dtan', 'examples'),
 ].flatMap((dir) =>
   readdirSync(dir)
-    .filter((name) => name.endsWith('.dots'))
+    .filter((name) => name.endsWith('.dtan'))
     .map((name) => join(dir, name)),
 );
 
@@ -96,7 +96,7 @@ function fails(data, piece, code, offset) {
 }
 
 for (const path of streams) {
-  const base = path.slice(0, -'.dots'.length);
+  const base = path.slice(0, -'.dtan'.length);
   const data = new Uint8Array(readFileSync(path));
   const meta = existsSync(`${base}.meta`)
     ? parse(readFileSync(`${base}.meta`, 'utf8'))
@@ -121,8 +121,7 @@ for (const path of streams) {
         const expected = meta.header;
         const { major, minor, update } = header.version;
 
-        assert.equal(`${major}.${minor}.${update}`, expected['dots-version']);
-        assert.equal(header.containsText, expected['contains-text']);
+        assert.equal(`${major}.${minor}.${update}`, expected['dtan-version']);
         assert.equal(header.columns, expected.columns);
         assert.equal(header.rows, expected.rows);
         assert.equal(header.frameRate, Number(expected['frame-rate']));

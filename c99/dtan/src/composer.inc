@@ -8,8 +8,8 @@
  * The composer.
  */
 
-#ifndef DOTS_COMPOSER_INC
-#define DOTS_COMPOSER_INC
+#ifndef DTAN_COMPOSER_INC
+#define DTAN_COMPOSER_INC
 
 #include "composer.h"
 #include "utf8.inc"
@@ -19,8 +19,8 @@
  *
  * @param prv the composer's state
  */
-static void dots_detail_evt_clear(struct dots_detail_evt_composer_prv *prv) {
-  static const struct dots_cell initial = DOTS_DETAIL_ZERO;
+static void dtan_detail_evt_clear(struct dtan_detail_evt_composer_prv *prv) {
+  static const struct dtan_cell initial = DTAN_DETAIL_ZERO;
   size_t i;
 
   for (i = 0; i < prv->columns * prv->rows; ++i) {
@@ -35,8 +35,8 @@ static void dots_detail_evt_clear(struct dots_detail_evt_composer_prv *prv) {
  * @param chunk the chunk
  */
 static void
-dots_detail_evt_compose_blocks(struct dots_detail_evt_composer_prv *prv,
-                               const struct dots_evt_chunk *chunk) {
+dtan_detail_evt_compose_blocks(struct dtan_detail_evt_composer_prv *prv,
+                               const struct dtan_evt_chunk *chunk) {
   size_t i;
 
   for (i = 0; i < chunk->size && prv->next < prv->columns * prv->rows; ++i) {
@@ -53,27 +53,27 @@ dots_detail_evt_compose_blocks(struct dots_detail_evt_composer_prv *prv,
  * @param chunk the chunk
  */
 static void
-dots_detail_evt_compose_text(struct dots_detail_evt_composer_prv *prv,
-                             const struct dots_evt_chunk *chunk) {
+dtan_detail_evt_compose_text(struct dtan_detail_evt_composer_prv *prv,
+                             const struct dtan_evt_chunk *chunk) {
   size_t i = 0;
 
   while (i < chunk->size && prv->next < prv->columns * prv->rows) {
-    unsigned length = dots_detail_evt_utf8_length(chunk->octets[i]);
+    unsigned length = dtan_detail_evt_utf8_length(chunk->octets[i]);
 
     if (length == 0 || length > chunk->size - i) {
       return; /* not a chunk of the reader */
     }
     prv->cells[prv->next].character =
-        dots_detail_evt_utf8_decode(chunk->octets + i, length);
+        dtan_detail_evt_utf8_decode(chunk->octets + i, length);
     ++prv->next;
     i += length;
   }
 }
 
-bool dots_evt_composer_init(struct dots_evt_composer *composer,
-                            const struct dots_header *header,
-                            struct dots_cell *cells, size_t count) {
-  struct dots_detail_evt_composer_prv *prv = &composer->prv;
+bool dtan_evt_composer_init(struct dtan_evt_composer *composer,
+                            const struct dtan_header *header,
+                            struct dtan_cell *cells, size_t count) {
+  struct dtan_detail_evt_composer_prv *prv = &composer->prv;
 
   if (header->dimensions.x * header->dimensions.y > count) {
     return false;
@@ -83,21 +83,21 @@ bool dots_evt_composer_init(struct dots_evt_composer *composer,
   prv->rows = (size_t)header->dimensions.y;
   prv->next = 0;
   prv->text = false;
-  dots_detail_evt_clear(prv);
+  dtan_detail_evt_clear(prv);
   return true;
 }
 
-void dots_evt_composer_apply(struct dots_evt_composer *composer,
-                             const struct dots_evt_event *event) {
-  struct dots_detail_evt_composer_prv *prv = &composer->prv;
+void dtan_evt_composer_apply(struct dtan_evt_composer *composer,
+                             const struct dtan_evt_event *event) {
+  struct dtan_detail_evt_composer_prv *prv = &composer->prv;
 
   switch (event->type) {
-  case DOTS_EVT_EVENT_FRAME:
+  case DTAN_EVT_EVENT_FRAME:
     if (event->clear) {
-      dots_detail_evt_clear(prv);
+      dtan_detail_evt_clear(prv);
     }
     break;
-  case DOTS_EVT_EVENT_RUN:
+  case DTAN_EVT_EVENT_RUN:
     prv->text = event->run.text;
     if (event->run.x < prv->columns && event->run.y < prv->rows) {
       prv->next = (size_t)event->run.y * prv->columns + (size_t)event->run.x;
@@ -105,24 +105,24 @@ void dots_evt_composer_apply(struct dots_evt_composer *composer,
       prv->next = prv->columns * prv->rows; /* nothing to set */
     }
     break;
-  case DOTS_EVT_EVENT_CHUNK:
+  case DTAN_EVT_EVENT_CHUNK:
     if (prv->text) {
-      dots_detail_evt_compose_text(prv, &event->chunk);
+      dtan_detail_evt_compose_text(prv, &event->chunk);
     } else {
-      dots_detail_evt_compose_blocks(prv, &event->chunk);
+      dtan_detail_evt_compose_blocks(prv, &event->chunk);
     }
     break;
-  case DOTS_EVT_EVENT_NONE:
-  case DOTS_EVT_EVENT_HEADER:
-  case DOTS_EVT_EVENT_END_OF_BLOCKS:
-  case DOTS_EVT_EVENT_END_OF_TEXT:
-  case DOTS_EVT_EVENT_END_OF_STREAM:
-  case DOTS_EVT_EVENT_ERROR:
+  case DTAN_EVT_EVENT_NONE:
+  case DTAN_EVT_EVENT_HEADER:
+  case DTAN_EVT_EVENT_END_OF_BLOCKS:
+  case DTAN_EVT_EVENT_END_OF_TEXT:
+  case DTAN_EVT_EVENT_END_OF_STREAM:
+  case DTAN_EVT_EVENT_ERROR:
     break;
   }
 }
 
-uint32_t dots_braille(unsigned char block) {
+uint32_t dtan_braille(unsigned char block) {
   static const unsigned char values[8] = {0x01, 0x08, 0x02, 0x10,
                                           0x04, 0x20, 0x40, 0x80};
   uint32_t pattern = 0x2800;
@@ -136,4 +136,4 @@ uint32_t dots_braille(unsigned char block) {
   return pattern;
 }
 
-#endif /* DOTS_COMPOSER_INC */
+#endif /* DTAN_COMPOSER_INC */

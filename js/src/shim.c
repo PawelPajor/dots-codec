@@ -9,8 +9,8 @@
  * is one decoder, encoder or composer.
  */
 
-#define DOTS_IMPLEMENTATION
-#include "../../c99/dots.h"
+#define DTAN_IMPLEMENTATION
+#include "../../c99/dtan/dtan.h"
 
 #define EXPORT(name) __attribute__((export_name(#name)))
 
@@ -34,18 +34,18 @@ static unsigned char input[DOTS_JS_INPUT_SIZE];
 static size_t input_size;
 static size_t input_used;
 
-static struct dots_evt_reader reader;
-static struct dots_evt_event event;
-static struct dots_evt_event failure;
+static struct dtan_evt_reader reader;
+static struct dtan_evt_event event;
+static struct dtan_evt_event failure;
 static bool failed;
 
-static struct dots_evt_writer writer;
-static struct dots_evt_writer saved;
-static unsigned char output[DOTS_EVT_WRITER_MAX];
-static struct dots_evt_writer_result result;
+static struct dtan_evt_writer writer;
+static struct dtan_evt_writer saved;
+static unsigned char output[DTAN_EVT_WRITER_MAX];
+static struct dtan_evt_writer_result result;
 
-static struct dots_header header;
-static struct dots_evt_composer composer;
+static struct dtan_header header;
+static struct dtan_evt_composer composer;
 
 /*
  * The 128-bit multiply clang calls for a 64-bit multiply with overflow,
@@ -75,14 +75,14 @@ __int128 __multi3(__int128 a, __int128 b) {
 }
 
 EXPORT(dots_js_spec_major) int dots_js_spec_major(void) {
-  return DOTS_SPEC_MAJOR;
+  return DTAN_SPEC_MAJOR;
 }
 EXPORT(dots_js_spec_minor) int dots_js_spec_minor(void) {
-  return DOTS_SPEC_MINOR;
+  return DTAN_SPEC_MINOR;
 }
 
 EXPORT(dots_js_braille) uint32_t dots_js_braille(unsigned char block) {
-  return dots_braille(block);
+  return dtan_braille(block);
 }
 
 EXPORT(dots_js_input) unsigned char *dots_js_input(void) { return input; }
@@ -97,7 +97,7 @@ EXPORT(dots_js_reader_init) void dots_js_reader_init(void) {
   input_size = 0;
   input_used = 0;
   failed = false;
-  dots_evt_reader_init(&reader);
+  dtan_evt_reader_init(&reader);
 }
 
 /* Says that the first size octets of the input are the next piece. */
@@ -108,14 +108,14 @@ EXPORT(dots_js_supply) void dots_js_supply(size_t size) {
 
 /* Whether every value of the event that JS reads fits a JS number. */
 static bool dots_js_fits(void) {
-  const struct dots_header *h = &event.header;
+  const struct dtan_header *h = &event.header;
 
   switch (event.type) {
-  case DOTS_EVT_EVENT_HEADER:
+  case DTAN_EVT_EVENT_HEADER:
     return h->version.major <= DOTS_JS_MAX && h->version.minor <= DOTS_JS_MAX &&
            h->version.update <= DOTS_JS_MAX && h->dimensions.x <= DOTS_JS_MAX &&
            h->dimensions.y <= DOTS_JS_MAX && h->frame_rate <= DOTS_JS_MAX;
-  case DOTS_EVT_EVENT_RUN:
+  case DTAN_EVT_EVENT_RUN:
     return event.run.x <= DOTS_JS_MAX && event.run.y <= DOTS_JS_MAX;
   default:
     return true;
@@ -127,12 +127,12 @@ EXPORT(dots_js_next) int dots_js_next(void) {
   if (failed) {
     event = failure;
   } else {
-    input_used += dots_evt_reader_feed(&reader, input + input_used,
+    input_used += dtan_evt_reader_feed(&reader, input + input_used,
                                        input_size - input_used, &event);
     if (!dots_js_fits()) {
       failure = event;
-      failure.type = DOTS_EVT_EVENT_ERROR;
-      failure.code = (enum dots_code)DOTS_JS_UNSUPPORTED_BY_JS;
+      failure.type = DTAN_EVT_EVENT_ERROR;
+      failure.code = (enum dtan_code)DOTS_JS_UNSUPPORTED_BY_JS;
       failed = true;
       event = failure;
     }
@@ -144,7 +144,7 @@ EXPORT(dots_js_finish) int dots_js_finish(void) {
   if (failed) {
     event = failure;
   } else {
-    dots_evt_reader_finish(&reader, &event);
+    dtan_evt_reader_finish(&reader, &event);
   }
   return (int)event.type;
 }
@@ -162,9 +162,6 @@ EXPORT(dots_js_minor) double dots_js_minor(void) {
 }
 EXPORT(dots_js_update) double dots_js_update(void) {
   return (double)event.header.version.update;
-}
-EXPORT(dots_js_contains_text) int dots_js_contains_text(void) {
-  return (int)(event.header.flags & 1);
 }
 EXPORT(dots_js_columns) double dots_js_columns(void) {
   return (double)event.header.dimensions.x;
@@ -188,7 +185,7 @@ EXPORT(dots_js_chunk_size) size_t dots_js_chunk_size(void) {
 /* Writing, and checking frames for the composer. */
 
 EXPORT(dots_js_writer_init) void dots_js_writer_init(void) {
-  dots_evt_writer_init(&writer);
+  dtan_evt_writer_init(&writer);
 }
 
 /* Keeps the state of the writer, to go back to it. */
@@ -196,27 +193,25 @@ EXPORT(dots_js_save) void dots_js_save(void) { saved = writer; }
 EXPORT(dots_js_restore) void dots_js_restore(void) { writer = saved; }
 
 /* Gives an event to the writer or the composer: the writer's status. */
-static int dots_js_put(int to, const struct dots_evt_event *put) {
+static int dots_js_put(int to, const struct dtan_evt_event *put) {
   if (to == DOTS_JS_TO_COMPOSER) {
-    dots_evt_composer_apply(&composer, put);
-    return DOTS_EVT_WRITER_OK;
+    dtan_evt_composer_apply(&composer, put);
+    return DTAN_EVT_WRITER_OK;
   }
-  result = dots_evt_writer_put(&writer, put, output, sizeof output);
+  result = dtan_evt_writer_put(&writer, put, output, sizeof output);
   return (int)result.status;
 }
 
 /* JS gives only integers from 0 to 2^53 - 1. */
 EXPORT(dots_js_put_header)
 int dots_js_put_header(double major, double minor, double update,
-                       int contains_text, double columns, double rows,
-                       double frame_rate) {
-  struct dots_evt_event put = DOTS_DETAIL_ZERO;
+                       double columns, double rows, double frame_rate) {
+  struct dtan_evt_event put = DTAN_DETAIL_ZERO;
 
-  put.type = DOTS_EVT_EVENT_HEADER;
+  put.type = DTAN_EVT_EVENT_HEADER;
   put.header.version.major = (uint64_t)major;
   put.header.version.minor = (uint64_t)minor;
   put.header.version.update = (uint64_t)update;
-  put.header.flags = contains_text ? 1 : 0;
   put.header.dimensions.x = (uint64_t)columns;
   put.header.dimensions.y = (uint64_t)rows;
   put.header.frame_rate = (uint64_t)frame_rate;
@@ -225,18 +220,18 @@ int dots_js_put_header(double major, double minor, double update,
 }
 
 EXPORT(dots_js_put_frame) int dots_js_put_frame(int to, int clear) {
-  struct dots_evt_event put = DOTS_DETAIL_ZERO;
+  struct dtan_evt_event put = DTAN_DETAIL_ZERO;
 
-  put.type = DOTS_EVT_EVENT_FRAME;
+  put.type = DTAN_EVT_EVENT_FRAME;
   put.clear = clear != 0;
   return dots_js_put(to, &put);
 }
 
 EXPORT(dots_js_put_run)
 int dots_js_put_run(int to, int text, double x, double y, double count) {
-  struct dots_evt_event put = DOTS_DETAIL_ZERO;
+  struct dtan_evt_event put = DTAN_DETAIL_ZERO;
 
-  put.type = DOTS_EVT_EVENT_RUN;
+  put.type = DTAN_EVT_EVENT_RUN;
   put.run.text = text != 0;
   put.run.x = (uint64_t)x;
   put.run.y = (uint64_t)y;
@@ -246,9 +241,9 @@ int dots_js_put_run(int to, int text, double x, double y, double count) {
 
 /* Gives the first size octets of the input as a chunk. */
 EXPORT(dots_js_put_chunk) int dots_js_put_chunk(int to, size_t size) {
-  struct dots_evt_event put = DOTS_DETAIL_ZERO;
+  struct dtan_evt_event put = DTAN_DETAIL_ZERO;
 
-  put.type = DOTS_EVT_EVENT_CHUNK;
+  put.type = DTAN_EVT_EVENT_CHUNK;
   put.chunk.octets = input;
   put.chunk.size = size;
   return dots_js_put(to, &put);
@@ -256,9 +251,9 @@ EXPORT(dots_js_put_chunk) int dots_js_put_chunk(int to, size_t size) {
 
 /* Gives an event without members: the end of blocks, text or stream. */
 EXPORT(dots_js_put_end) int dots_js_put_end(int to, int type) {
-  struct dots_evt_event put = DOTS_DETAIL_ZERO;
+  struct dtan_evt_event put = DTAN_DETAIL_ZERO;
 
-  put.type = (enum dots_evt_event_type)type;
+  put.type = (enum dtan_evt_event_type)type;
   return dots_js_put(to, &put);
 }
 
@@ -285,10 +280,10 @@ EXPORT(dots_js_composer_init) int dots_js_composer_init(void) {
   uint64_t end;
   size_t pages;
 
-  if (count > limit / sizeof(struct dots_cell)) {
+  if (count > limit / sizeof(struct dtan_cell)) {
     return DOTS_JS_OUT_OF_MEMORY;
   }
-  end = base + count * sizeof(struct dots_cell);
+  end = base + count * sizeof(struct dtan_cell);
   pages = __builtin_wasm_memory_size(0);
   if (end > (uint64_t)pages * DOTS_JS_PAGE) {
     size_t more =
@@ -299,16 +294,16 @@ EXPORT(dots_js_composer_init) int dots_js_composer_init(void) {
       return DOTS_JS_OUT_OF_MEMORY;
     }
   }
-  dots_evt_composer_init(&composer, &header, (struct dots_cell *)base,
+  dtan_evt_composer_init(&composer, &header, (struct dtan_cell *)base,
                          (size_t)count);
   return 0;
 }
 
 /* The character of cell index, or 0 if it has none. */
 EXPORT(dots_js_cell_character) uint32_t dots_js_cell_character(size_t index) {
-  return ((const struct dots_cell *)&__heap_base)[index].character;
+  return ((const struct dtan_cell *)&__heap_base)[index].character;
 }
 
 EXPORT(dots_js_cell_block) int dots_js_cell_block(size_t index) {
-  return ((const struct dots_cell *)&__heap_base)[index].block;
+  return ((const struct dtan_cell *)&__heap_base)[index].block;
 }

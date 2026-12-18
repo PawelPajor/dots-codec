@@ -8,8 +8,8 @@
  * The writer.
  */
 
-#ifndef DOTS_WRITER_H
-#define DOTS_WRITER_H
+#ifndef DTAN_WRITER_H
+#define DTAN_WRITER_H
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -27,13 +27,13 @@
  * allocates nothing and never holds the stream.
  *
  * @code
- * struct dots_evt_writer writer;
- * struct dots_evt_writer_result result;
+ * struct dtan_evt_writer writer;
+ * struct dtan_evt_writer_result result;
  *
- * dots_evt_writer_init(&writer);
+ * dtan_evt_writer_init(&writer);
  * for each event, up to END_OF_STREAM:
- *   result = dots_evt_writer_put(&writer, &event, out, sizeof out);
- *   ... on DOTS_EVT_WRITER_OK, the next result.size octets of the stream
+ *   result = dtan_evt_writer_put(&writer, &event, out, sizeof out);
+ *   ... on DTAN_EVT_WRITER_OK, the next result.size octets of the stream
  *       are at result.octets ...
  * @endcode
  *
@@ -41,40 +41,40 @@
  */
 
 /** The most octets an event other than a chunk is written as. */
-#define DOTS_EVT_WRITER_MAX 74
+#define DTAN_EVT_WRITER_MAX 74
 
 /** What the writer did with an event. */
-enum dots_evt_writer_status {
+enum dtan_evt_writer_status {
   /** the event is written */
-  DOTS_EVT_WRITER_OK,
+  DTAN_EVT_WRITER_OK,
   /** it breaks a stream requirement: code */
-  DOTS_EVT_WRITER_ILL_FORMED,
+  DTAN_EVT_WRITER_ILL_FORMED,
   /** the stream has no such event next */
-  DOTS_EVT_WRITER_OUT_OF_ORDER,
+  DTAN_EVT_WRITER_OUT_OF_ORDER,
   /** a chunk past the count of its run */
-  DOTS_EVT_WRITER_PAST_COUNT,
+  DTAN_EVT_WRITER_PAST_COUNT,
   /** an event but a chunk whose octets do not fit the capacity */
-  DOTS_EVT_WRITER_NO_SPACE
+  DTAN_EVT_WRITER_NO_SPACE
 };
 
 /** The result of a call of the writer. */
-struct dots_evt_writer_result {
-  enum dots_evt_writer_status status;
-  enum dots_code code; /**< the code of the requirement, if ILL_FORMED */
+struct dtan_evt_writer_result {
+  enum dtan_evt_writer_status status;
+  enum dtan_code code; /**< the code of the requirement, if ILL_FORMED */
   /** the event's octets: in out, or a chunk's own; NULL if refused */
   const unsigned char *octets;
   size_t size; /**< the number of octets at octets */
 };
 
 /** The state of a writer: private, it may change at any time. */
-struct dots_detail_evt_writer_prv {
-  struct dots_evt_reader reader; /**< has read every octet written */
+struct dtan_detail_evt_writer_prv {
+  struct dtan_evt_reader reader; /**< has read every octet written */
   bool frame; /**< a frame without a clear has started, none of it written */
 };
 
 /** A writer. */
-struct dots_evt_writer {
-  struct dots_detail_evt_writer_prv prv; /**< private */
+struct dtan_evt_writer {
+  struct dtan_detail_evt_writer_prv prv; /**< private */
 };
 
 /**
@@ -82,7 +82,7 @@ struct dots_evt_writer {
  *
  * @param writer the writer
  */
-void dots_evt_writer_init(struct dots_evt_writer *writer);
+void dtan_evt_writer_init(struct dtan_evt_writer *writer);
 
 /**
  * Writes an event. A frame without a clear is written as nothing: its
@@ -97,16 +97,16 @@ void dots_evt_writer_init(struct dots_evt_writer *writer);
  * @param writer the writer
  * @param event the event
  * @param[out] out where the octets of any event but a chunk go
- * @param capacity the number of octets out holds: DOTS_EVT_WRITER_MAX is
+ * @param capacity the number of octets out holds: DTAN_EVT_WRITER_MAX is
  *        enough for any event; a chunk uses none
- * @return DOTS_EVT_WRITER_OK and where the event's octets are, or a
+ * @return DTAN_EVT_WRITER_OK and where the event's octets are, or a
  *         refusal
  */
-struct dots_evt_writer_result
-dots_evt_writer_put(struct dots_evt_writer *writer,
-                    const struct dots_evt_event *event, unsigned char *out,
+struct dtan_evt_writer_result
+dtan_evt_writer_put(struct dtan_evt_writer *writer,
+                    const struct dtan_evt_event *event, unsigned char *out,
                     size_t capacity);
 
 /** @} */
 
-#endif /* DOTS_WRITER_H */
+#endif /* DTAN_WRITER_H */
