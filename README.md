@@ -5,27 +5,45 @@ Copyright (c) 2026 Pawel Pajor
 
 # dots-codec
 
-Official readers and writers of DOTS streams, as specified in
-[dots-stream](https://github.com/PawelPajor/dots-stream), in many
-languages.
+Official readers and writers of the streams specified in
+[dots-stream](https://github.com/PawelPajor/dots-stream/tree/0.3.0), in
+many languages. The specification has two flavours:
 
-The specification comes with a
-[validation suite](https://github.com/PawelPajor/dots-stream/blob/main/validation-suite/README.md)
+- **DOTS**: blocks only.
+- **DTAN** (dots annotated): blocks and text.
+
+Each flavour comes with a validation suite
+([DOTS](https://github.com/PawelPajor/dots-stream/blob/0.3.0/dots/validation-suite/README.md),
+[DTAN](https://github.com/PawelPajor/dots-stream/blob/0.3.0/dtan/validation-suite/README.md))
 of streams, each with the result a reader must give: `OK`, or an error
-code and the offset of the error. Each port reads every case and checks
-that it gives that result.
+code and the offset of the error. Each port reads every case of its
+flavour's suite and checks that it gives that result.
 
-## Ports
+## DOTS ports
 
-| Directory         | Language   | [Status](STATUS.md) | Maintainer                                  | CI                                                                                                                                                                              |
-|-------------------|------------|---------------------|---------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [c99](c99/)       | C99        | Pre-release         | [PawelPajor](https://github.com/PawelPajor) | [![c99](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml)          |
-| [cpp23](cpp23/)   | C++23      | Pre-release         | [PawelPajor](https://github.com/PawelPajor) | [![cpp23](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml)    |
-| [python](python/) | Python     | Prototype           |                                             | [![python](https://github.com/PawelPajor/dots-codec/actions/workflows/python.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/python.yml) |
-| [csharp](csharp/) | C#         | Prototype           |                                             | [![csharp](https://github.com/PawelPajor/dots-codec/actions/workflows/csharp.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/csharp.yml) |
-| [js](js/)         | Javascript | Prototype           |                                             | [![js](https://github.com/PawelPajor/dots-codec/actions/workflows/js.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/csharp.yml)         |
-| [go](go/)         | Go         | Planned             |                                             |                                                                                                                                                                                 |
-| [java](java/)     | Java       | Planned             |                                             |                                                                                                                                                                                 |
+| Directory             | Language | [Status](STATUS.md) | Maintainer                                  | CI                                                                                                                                                                     |
+|-----------------------|----------|---------------------|---------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [c99/dots](c99/dots/) | C99      | Pre-release         | [PawelPajor](https://github.com/PawelPajor) | [![c99](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml) |
+
+## DTAN ports
+
+| Directory             | Language   | [Status](STATUS.md) | Maintainer                                  | CI                                                                                                                                                                     |
+|-----------------------|------------|---------------------|---------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [c99/dtan](c99/dtan/) | C99        | Pre-release         | [PawelPajor](https://github.com/PawelPajor) | [![c99](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/c99.yml) |
+| [js](js/)             | Javascript | Prototype           |                                             | [![js](https://github.com/PawelPajor/dots-codec/actions/workflows/js.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/js.yml)    |
+
+## Ports of 0.2
+
+These ports implement version 0.2 of the specification, before its split
+into DOTS and DTAN. They are yet to be updated.
+
+| Directory         | Language | [Status](STATUS.md) | Maintainer                                  | CI                                                                                                                                                                              |
+|-------------------|----------|---------------------|---------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [cpp23](cpp23/)   | C++23    | Pre-release         | [PawelPajor](https://github.com/PawelPajor) | [![cpp23](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/cpp23.yml)    |
+| [python](python/) | Python   | Prototype           |                                             | [![python](https://github.com/PawelPajor/dots-codec/actions/workflows/python.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/python.yml) |
+| [csharp](csharp/) | C#       | Prototype           |                                             | [![csharp](https://github.com/PawelPajor/dots-codec/actions/workflows/csharp.yml/badge.svg?branch=main)](https://github.com/PawelPajor/dots-codec/actions/workflows/csharp.yml) |
+
+[Go](go/) and [Java](java/) are planned.
 
 More languages follow, in order of demand. Each port has its own version
 and release tags, independent of the version of the specification.
@@ -50,10 +68,13 @@ cmake -P docs/build.cmake   # writes build/site/index.html
 
 ```
 spec/        the specification (dots-stream), pinned to a tag
-c99/         C99 port, one directory per flavour
-cpp23/       C++23 port
-python/      Python port
-csharp/      C# port
+c99/dots/    C99 port of DOTS
+c99/dtan/    C99 port of DTAN
+js/          Javascript port of DTAN, built on c99/dtan
+cpp23/       C++23 port, of 0.2
+python/      Python port, of 0.2
+csharp/      C# port, of 0.2
+go/, java/   planned ports
 docs/        the main page of the documentation, and its build
 ```
 

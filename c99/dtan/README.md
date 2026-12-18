@@ -74,12 +74,12 @@ ctest --test-dir build -N                # list the tests
 The port is correct when every test passes.
 
 - Acceptance tests: one per case of the
-  [validation suite](../../spec/dtan/validation-suite/README.md),
+  [validation suite](https://github.com/PawelPajor/dots-stream/blob/0.3.0/dtan/validation-suite/README.md),
   `acceptance/<accept|reject>/<case>`, made when configuring.
 - Unit tests: one per `SUITE` of `tests/test_unit.c` and language,
   `unit/<suite>` and `unit-cpp/<suite>`.
 - Examples: the writer writes its stream, and the reader reads it and
-  the spec's [full example](../../spec/dtan/examples/full.txt):
+  the spec's [full example](https://github.com/PawelPajor/dots-stream/blob/0.3.0/dtan/examples/full.txt):
   `example/<name>`.
 
 To run them without CTest, for instance under a debugger:

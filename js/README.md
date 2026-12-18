@@ -5,8 +5,8 @@ Copyright (c) 2026 Pawel Pajor
 
 # Javascript
 
-A reader and writer of DOTS streams: the [c99](../c99/) port, compiled
-to WebAssembly and embedded in `src/wasm.js`. It does no I/O: it takes
+A reader and writer of DTAN streams: the [c99/dtan](../c99/dtan/) port,
+compiled to WebAssembly and embedded in `src/wasm.js`. It does no I/O: it takes
 and gives octets.
 
 ```js
