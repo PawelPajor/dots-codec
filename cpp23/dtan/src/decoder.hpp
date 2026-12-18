@@ -24,7 +24,7 @@
 #include <utility>
 #include <vector>
 
-namespace dots {
+namespace dtan {
 
 /// What a call of decoder::feed read.
 struct fed {
@@ -65,10 +65,13 @@ public:
 
   /// Ends the input.
   ///
-  /// @return nothing, or TRUNCATED if the stream has not ended, or the
+  /// @return nothing, or INVALID_TEXT if a text run cut short ends inside
+  /// a sequence (ERR-5), else TRUNCATED if the stream has not ended, or the
   /// error of the stream
   auto finish() -> std::expected<void, error> {
-    if (state_ != state::ended && state_ != state::failed) {
+    if (state_ == state::run_data && text_ && utf8_.pending()) {
+      fail(code::invalid_text, sequence_offset_);
+    } else if (state_ != state::ended && state_ != state::failed) {
       fail(code::truncated, offset_);
     }
     if (failure_) {
@@ -189,33 +192,27 @@ private:
   auto header_field(std::uint64_t value) -> void {
     switch (field_++) {
     case 0:
-      fields_.dots_version.major = value;
+      fields_.dtan_version.major = value;
       if (value != spec_major) {
         fail(code::unsupported_version, leb128_offset_);
       }
       return;
     case 1:
-      fields_.dots_version.minor = value;
+      fields_.dtan_version.minor = value;
       if (value != spec_minor) {
         fail(code::unsupported_version, leb128_offset_);
       }
       return;
     case 2:
-      fields_.dots_version.update = value;
+      fields_.dtan_version.update = value;
       return;
     case 3:
-      fields_.flags = value;
-      if ((value & ~detail::contains_text) != 0) {
-        fail(code::invalid_value, leb128_offset_);
-      }
-      return;
-    case 4:
       fields_.dimensions.x = value;
       if (value == 0) {
         fail(code::invalid_value, leb128_offset_);
       }
       return;
-    case 5:
+    case 4:
       fields_.dimensions.y = value;
       if (value == 0) {
         fail(code::invalid_value, leb128_offset_);
@@ -258,10 +255,6 @@ private:
              std::optional<frame> &completed) -> void {
     if (octet == detail::token_start_of_run) {
       text_ = state_ == state::text_layer;
-      if (text_ && (header_->flags & detail::contains_text) == 0) {
-        fail(code::unexpected_text, offset_);
-        return;
-      }
       state_ = state::run_x;
     } else if (octet != end) {
       fail(code::malformed, offset_);
@@ -348,4 +341,4 @@ private:
   }
 };
 
-} // namespace dots
+} // namespace dtan

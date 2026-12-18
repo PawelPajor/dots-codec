@@ -4,9 +4,9 @@
 // Writes a stream: three frames of blocks and text on a grid of 16 x 4
 // cells.
 //
-// Usage: write <file.dots>
+// Usage: write <file.dtan>
 
-#include <dots.hpp>
+#include <dtan.hpp>
 
 #include <cstddef>
 #include <cstdlib>
@@ -17,15 +17,13 @@
 
 int main(int argc, char **argv) {
   if (argc != 2) {
-    std::cerr << "usage: write <file.dots>\n";
+    std::cerr << "usage: write <file.dtan>\n";
     return EXIT_FAILURE;
   }
 
-  const dots::header header = {{dots::spec_major, dots::spec_minor, 0},
-                               1, // contains-text
-                               {16, 4},
-                               10};
-  const dots::frame frames[] = {
+  const dtan::header header = {
+      {dtan::spec_major, dtan::spec_minor, 0}, {16, 4}, 10};
+  const dtan::frame frames[] = {
       // Frame 1: four blocks at the top left, "dots" at the bottom left.
       {true, {{{0, 0}, {0xFF, 0xAA, 0x55, 0x0F}}}, {{{0, 3}, "dots"}}},
       // Frame 2: no runs, it holds the state.
@@ -34,12 +32,12 @@ int main(int argc, char **argv) {
       {true, {}, {{{1, 1}, "Hi"}, {{5, 1}, "C++"}}},
   };
   std::vector<std::byte> octets;
-  dots::encoder encoder;
+  dtan::encoder encoder;
 
   // The header, each frame, then end-of-stream.
   auto written = encoder.start(header, std::back_inserter(octets));
 
-  for (const dots::frame &frame : frames) {
+  for (const dtan::frame &frame : frames) {
     if (!written) {
       break;
     }
@@ -49,7 +47,7 @@ int main(int argc, char **argv) {
     written = encoder.finish(std::back_inserter(octets));
   }
   if (!written) {
-    std::cerr << "refused: " << dots::code_name(written.error().reason) << '\n';
+    std::cerr << "refused: " << dtan::code_name(written.error().reason) << '\n';
     return EXIT_FAILURE;
   }
 

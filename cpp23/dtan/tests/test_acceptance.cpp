@@ -8,7 +8,7 @@
 // and compared with its .surface if it has one, and written again: octet
 // for octet the same stream, up to its end-of-stream (STR-2).
 
-#include "dots.hpp"
+#include "dtan.hpp"
 
 #include <toml++/toml.hpp>
 
@@ -44,8 +44,8 @@ auto decimal(std::string_view text) -> std::optional<std::uint64_t> {
   return value;
 }
 
-// dots-version: "major.minor.update".
-auto version(std::string_view text) -> std::optional<dots::version> {
+// dtan-version: "major.minor.update".
+auto version(std::string_view text) -> std::optional<dtan::version> {
   std::uint64_t parts[3] = {};
 
   for (int i = 0; i < 3; ++i) {
@@ -63,32 +63,30 @@ auto version(std::string_view text) -> std::optional<dots::version> {
     parts[i] = *part;
     text.remove_prefix(i < 2 ? dot + 1 : dot);
   }
-  return dots::version{parts[0], parts[1], parts[2]};
+  return dtan::version{parts[0], parts[1], parts[2]};
 }
 
 // The [header] of an accept case's .meta.
-auto meta_header(const toml::table &meta) -> std::optional<dots::header> {
+auto meta_header(const toml::table &meta) -> std::optional<dtan::header> {
   const toml::node_view<const toml::node> h = meta["header"];
-  const auto dots_version = h["dots-version"].value_exact<std::string>();
-  const auto contains_text = h["contains-text"].value_exact<bool>();
+  const auto dtan_version = h["dtan-version"].value_exact<std::string>();
   const auto columns = h["columns"].value_exact<std::int64_t>();
   const auto rows = h["rows"].value_exact<std::int64_t>();
   const auto frame_rate = h["frame-rate"].value_exact<std::string>();
 
-  if (!dots_version || !contains_text || !columns || !rows || !frame_rate ||
-      *columns < 0 || *rows < 0) {
+  if (!dtan_version || !columns || !rows || !frame_rate || *columns < 0 ||
+      *rows < 0) {
     return std::nullopt;
   }
 
-  const auto v = version(*dots_version);
+  const auto v = version(*dtan_version);
   const auto rate = decimal(*frame_rate);
 
   if (!v || !rate) {
     return std::nullopt;
   }
-  return dots::header{
+  return dtan::header{
       *v,
-      *contains_text ? 1U : 0U,
       {static_cast<std::uint64_t>(*columns), static_cast<std::uint64_t>(*rows)},
       *rate};
 }
@@ -112,17 +110,17 @@ auto utf8(char32_t c, std::string &out) -> void {
 }
 
 struct outcome {
-  std::optional<dots::header> header;
-  std::vector<dots::frame> frames;
-  dots::error result;
+  std::optional<dtan::header> header;
+  std::vector<dtan::frame> frames;
+  dtan::error result;
 
   auto operator==(const outcome &) const -> bool = default;
 };
 
 // Decodes the stream in pieces of the given size.
 auto decode(std::span<const std::byte> stream, std::size_t piece) -> outcome {
-  dots::decoder decoder;
-  outcome o{std::nullopt, {}, {dots::code::ok, 0}};
+  dtan::decoder decoder;
+  outcome o{std::nullopt, {}, {dtan::code::ok, 0}};
 
   for (std::size_t at = 0; at < stream.size(); at += piece) {
     std::span<const std::byte> input =
@@ -140,11 +138,11 @@ auto decode(std::span<const std::byte> stream, std::size_t piece) -> outcome {
       }
       input = input.subspan(got->used);
     }
-    if (o.result.reason != dots::code::ok) {
+    if (o.result.reason != dtan::code::ok) {
       break;
     }
   }
-  if (o.result.reason == dots::code::ok) {
+  if (o.result.reason == dtan::code::ok) {
     if (auto end = decoder.finish(); !end) {
       o.result = end.error();
     }
@@ -155,17 +153,17 @@ auto decode(std::span<const std::byte> stream, std::size_t piece) -> outcome {
 
 auto surface(const outcome &o) -> std::string {
   std::string out;
-  auto composer = dots::composer::create(*o.header);
+  auto composer = dtan::composer::create(*o.header);
 
   if (!composer) {
     return "composer refused the header";
   }
-  for (const dots::frame &f : o.frames) {
+  for (const dtan::frame &f : o.frames) {
     if (!composer->apply(f)) {
       return "composer refused a frame";
     }
-    for (const dots::cell &c : composer->cells()) {
-      utf8(c.character != 0 ? c.character : dots::braille(c.block), out);
+    for (const dtan::cell &c : composer->cells()) {
+      utf8(c.character != 0 ? c.character : dtan::braille(c.block), out);
     }
   }
   return out;
@@ -173,12 +171,12 @@ auto surface(const outcome &o) -> std::string {
 
 auto encode(const outcome &o) -> std::vector<std::byte> {
   std::vector<std::byte> out;
-  dots::encoder encoder;
+  dtan::encoder encoder;
 
   if (!encoder.start(*o.header, std::back_inserter(out))) {
     return {};
   }
-  for (const dots::frame &f : o.frames) {
+  for (const dtan::frame &f : o.frames) {
     if (!encoder.put(f, std::back_inserter(out))) {
       return {};
     }
@@ -213,7 +211,7 @@ auto main(int argc, char **argv) -> int {
     }
   }
 
-  const std::string bytes = read(base.string() + ".dots");
+  const std::string bytes = read(base.string() + ".dtan");
   const std::span<const std::byte> stream = std::as_bytes(std::span(bytes));
   const outcome whole = decode(stream, stream.size() + 1);
 
@@ -221,7 +219,7 @@ auto main(int argc, char **argv) -> int {
     return fail("octet by octet differs from whole");
   }
   if (reject) {
-    const std::string got = std::string(dots::code_name(whole.result.reason)) +
+    const std::string got = std::string(dtan::code_name(whole.result.reason)) +
                             " at " + std::to_string(whole.result.offset);
     const auto code = meta["code"].value_exact<std::string>();
     const auto offset = meta["offset"].value_exact<std::int64_t>();
@@ -235,8 +233,8 @@ auto main(int argc, char **argv) -> int {
 
     return got == want ? 0 : fail(got + ", want " + want);
   }
-  if (whole.result.reason != dots::code::ok) {
-    return fail(std::string(dots::code_name(whole.result.reason)) + " at " +
+  if (whole.result.reason != dtan::code::ok) {
+    return fail(std::string(dtan::code_name(whole.result.reason)) + " at " +
                 std::to_string(whole.result.offset));
   }
   if (accept) {

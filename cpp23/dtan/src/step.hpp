@@ -8,9 +8,9 @@
 
 #include <cstdint>
 
-namespace dots::detail {
+namespace dtan::detail {
 
 // The result of giving an octet to an incremental parser.
 enum class step : std::uint8_t { more, done, invalid };
 
-} // namespace dots::detail
+} // namespace dtan::detail

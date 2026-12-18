@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-namespace dots {
+namespace dtan {
 
 /// A run of the block layer.
 struct block_run {
@@ -57,9 +57,6 @@ constexpr auto check(const header &h, const frame &f) -> code {
       return code::outside_grid;
     }
   }
-  if (!f.text_layer.empty() && (h.flags & contains_text) == 0) {
-    return code::unexpected_text;
-  }
   for (const text_run &run : f.text_layer) {
     std::uint64_t characters = 0;
 
@@ -78,4 +75,4 @@ constexpr auto check(const header &h, const frame &f) -> code {
 
 } // namespace detail
 
-} // namespace dots
+} // namespace dtan

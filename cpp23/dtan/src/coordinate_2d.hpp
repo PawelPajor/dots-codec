@@ -8,7 +8,7 @@
 
 #include <cstdint>
 
-namespace dots {
+namespace dtan {
 
 /// 2D coordinates (Section 4.4).
 struct coordinate_2d {
@@ -19,4 +19,4 @@ struct coordinate_2d {
       -> bool = default;
 };
 
-} // namespace dots
+} // namespace dtan

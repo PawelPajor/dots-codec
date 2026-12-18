@@ -21,9 +21,9 @@
 #include <span>
 #include <utility>
 
-namespace dots {
+namespace dtan {
 
-/// The state of the grid (Section 6 of dots-content.md), frame by frame.
+/// The state of the grid (Section 6 of dtan/content.md), frame by frame.
 /// Move-only: it owns the cells.
 class composer {
 public:
@@ -92,4 +92,4 @@ private:
   }
 };
 
-} // namespace dots
+} // namespace dtan

@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <string_view>
 
-namespace dots {
+namespace dtan {
 
 /// Result codes: the non-negative ones with the values of the
 /// specification, the negative ones for failures it leaves out (ERR-4).
@@ -18,12 +18,11 @@ enum class code : std::int8_t {
   ok = 0,
   unsupported_version = 1,
   invalid_value = 2,
-  unexpected_text = 3,
-  outside_grid = 4,
-  truncated = 5,
-  malformed = 6,
-  too_large = 7,
-  invalid_text = 8,
+  outside_grid = 3,
+  truncated = 4,
+  malformed = 5,
+  too_large = 6,
+  invalid_text = 7,
 };
 
 /// The name of a code, as the specification writes it.
@@ -40,8 +39,6 @@ constexpr auto code_name(code c) noexcept -> std::string_view {
     return "UNSUPPORTED_VERSION";
   case code::invalid_value:
     return "INVALID_VALUE";
-  case code::unexpected_text:
-    return "UNEXPECTED_TEXT";
   case code::outside_grid:
     return "OUTSIDE_GRID";
   case code::truncated:
@@ -67,4 +64,4 @@ struct error {
   friend auto operator==(const error &, const error &) -> bool = default;
 };
 
-} // namespace dots
+} // namespace dtan

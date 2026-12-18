@@ -1,33 +1,33 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // Copyright (c) 2026 Pawel Pajor
 
-/// @file dots.hpp
-/// Reader and writer of DOTS streams, in C++23.
+/// @file dtan.hpp
+/// Reader and writer of DTAN streams, in C++23.
 ///
 /// The unit is a frame. A decoder reads frames, one at a time, from octets
 /// fed to it in pieces of any size, an encoder writes frames to an output
 /// iterator, and a composer applies frames to the state of the grid.
 /// Nothing throws: every failure is an error, in a std::expected. Names in
-/// dots::detail are not part of the interface, and may change at any time.
+/// dtan::detail are not part of the interface, and may change at any time.
 
 // @htmlonly keeps the "///" of each line: this block is /** */.
 /**
- * @mainpage DOTS in C++23
+ * @mainpage DTAN in C++23
  *
  * @htmlonly
  * <picture>
  *   <source media="(prefers-color-scheme: dark)"
  *           srcset="dots-braille-dark.png">
- *   <img alt="DOTS" src="dots-braille-light.png" style="max-width: 100%">
+ *   <img alt="DTAN" src="dots-braille-light.png" style="max-width: 100%">
  * </picture>
  * @endhtmlonly
  *
  * A reader and a writer of
- * [DOTS](https://github.com/PawelPajor/dots-stream) streams in one
- * header, dots.hpp: standard library only.
+ * [DTAN](https://github.com/PawelPajor/dots-stream) streams in one
+ * header, dtan.hpp: standard library only.
  *
- * A dots::decoder reads frames, one at a time, a dots::encoder writes
- * them, and a dots::composer applies them to the state of the grid.
+ * A dtan::decoder reads frames, one at a time, a dtan::encoder writes
+ * them, and a dtan::composer applies them to the state of the grid.
  *
  * Examples:
  *
@@ -43,8 +43,8 @@
  * Writes a stream of three frames.
  */
 
-#ifndef DOTS_HPP
-#define DOTS_HPP
+#ifndef DTAN_HPP
+#define DTAN_HPP
 
 #include <algorithm>
 #include <cstddef>
@@ -59,7 +59,7 @@
 #include <utility>
 #include <vector>
 
-namespace dots {
+namespace dtan {
 
 /// A cell of the state.
 struct cell {
@@ -69,7 +69,7 @@ struct cell {
   friend auto operator==(const cell &, const cell &) -> bool = default;
 };
 
-/// The Braille pattern of a block (Section 5 of dots-content.md).
+/// The Braille pattern of a block (Section 5 of dtan/content.md).
 ///
 /// @param block a block
 /// @return its Braille pattern, U+2800 to U+28FF
@@ -86,9 +86,9 @@ constexpr auto braille(std::uint8_t block) -> char32_t {
   return pattern;
 }
 
-} // namespace dots
+} // namespace dtan
 
-namespace dots {
+namespace dtan {
 
 /// 2D coordinates (Section 4.4).
 struct coordinate_2d {
@@ -99,9 +99,9 @@ struct coordinate_2d {
       -> bool = default;
 };
 
-} // namespace dots
+} // namespace dtan
 
-namespace dots {
+namespace dtan {
 
 /// Result codes: the non-negative ones with the values of the
 /// specification, the negative ones for failures it leaves out (ERR-4).
@@ -110,12 +110,11 @@ enum class code : std::int8_t {
   ok = 0,
   unsupported_version = 1,
   invalid_value = 2,
-  unexpected_text = 3,
-  outside_grid = 4,
-  truncated = 5,
-  malformed = 6,
-  too_large = 7,
-  invalid_text = 8,
+  outside_grid = 3,
+  truncated = 4,
+  malformed = 5,
+  too_large = 6,
+  invalid_text = 7,
 };
 
 /// The name of a code, as the specification writes it.
@@ -132,8 +131,6 @@ constexpr auto code_name(code c) noexcept -> std::string_view {
     return "UNSUPPORTED_VERSION";
   case code::invalid_value:
     return "INVALID_VALUE";
-  case code::unexpected_text:
-    return "UNEXPECTED_TEXT";
   case code::outside_grid:
     return "OUTSIDE_GRID";
   case code::truncated:
@@ -159,15 +156,15 @@ struct error {
   friend auto operator==(const error &, const error &) -> bool = default;
 };
 
-} // namespace dots
+} // namespace dtan
 
-namespace dots {
+namespace dtan {
 
 /// The major version a stream carries (HDR-1).
 inline constexpr std::uint64_t spec_major = 0;
 
 /// The minor version a stream carries (HDR-1).
-inline constexpr std::uint64_t spec_minor = 2;
+inline constexpr std::uint64_t spec_minor = 3;
 
 /// A version (Section 4.3).
 struct version {
@@ -180,8 +177,7 @@ struct version {
 
 /// The header of a stream (Section 5).
 struct header {
-  version dots_version;
-  std::uint64_t flags;      ///< bit 0: contains-text
+  version dtan_version;
   coordinate_2d dimensions; ///< columns, rows
   std::uint64_t frame_rate;
 
@@ -190,16 +186,13 @@ struct header {
 
 namespace detail {
 
-inline constexpr std::uint64_t contains_text = 1;
-
 // The stream requirements of a header.
 constexpr auto check(const header &h) -> code {
-  if (h.dots_version.major != spec_major ||
-      h.dots_version.minor != spec_minor) {
+  if (h.dtan_version.major != spec_major ||
+      h.dtan_version.minor != spec_minor) {
     return code::unsupported_version;
   }
-  if (h.dimensions.x == 0 || h.dimensions.y == 0 ||
-      (h.flags & ~contains_text) != 0) {
+  if (h.dimensions.x == 0 || h.dimensions.y == 0) {
     return code::invalid_value;
   }
   if (h.dimensions.x > (UINT64_MAX / h.dimensions.y)) {
@@ -210,16 +203,16 @@ constexpr auto check(const header &h) -> code {
 
 } // namespace detail
 
-} // namespace dots
+} // namespace dtan
 
-namespace dots::detail {
+namespace dtan::detail {
 
 // The result of giving an octet to an incremental parser.
 enum class step : std::uint8_t { more, done, invalid };
 
-} // namespace dots::detail
+} // namespace dtan::detail
 
-namespace dots::detail {
+namespace dtan::detail {
 
 // Well-formed UTF-8 (RFC 3629), octet by octet.
 struct utf8_reader {
@@ -292,9 +285,9 @@ template <class F> constexpr auto each_character(std::string_view text, F f) {
   return !reader.pending();
 }
 
-} // namespace dots::detail
+} // namespace dtan::detail
 
-namespace dots {
+namespace dtan {
 
 /// A run of the block layer.
 struct block_run {
@@ -336,9 +329,6 @@ constexpr auto check(const header &h, const frame &f) -> code {
       return code::outside_grid;
     }
   }
-  if (!f.text_layer.empty() && (h.flags & contains_text) == 0) {
-    return code::unexpected_text;
-  }
   for (const text_run &run : f.text_layer) {
     std::uint64_t characters = 0;
 
@@ -357,11 +347,11 @@ constexpr auto check(const header &h, const frame &f) -> code {
 
 } // namespace detail
 
-} // namespace dots
+} // namespace dtan
 
-namespace dots {
+namespace dtan {
 
-/// The state of the grid (Section 6 of dots-content.md), frame by frame.
+/// The state of the grid (Section 6 of dtan/content.md), frame by frame.
 /// Move-only: it owns the cells.
 class composer {
 public:
@@ -430,9 +420,9 @@ private:
   }
 };
 
-} // namespace dots
+} // namespace dtan
 
-namespace dots::detail {
+namespace dtan::detail {
 
 // A leb128 (Section 4.1), octet by octet. A value above MAX_VALUE is known
 // only once the leb128 ends: an octet sequence that never matches has no
@@ -461,20 +451,20 @@ struct leb128_reader {
   }
 };
 
-} // namespace dots::detail
+} // namespace dtan::detail
 
-namespace dots::detail {
+namespace dtan::detail {
 
 inline constexpr std::uint8_t token_clear = 0x01;
 inline constexpr std::uint8_t token_start_of_run = 0x02;
 inline constexpr std::uint8_t token_end_of_text = 0xFD;
 inline constexpr std::uint8_t token_end_of_blocks = 0xFE;
 inline constexpr std::uint8_t token_end_of_stream = 0xFF;
-inline constexpr std::uint8_t fourcc[] = {0x64, 0x6F, 0x74, 0x73};
+inline constexpr std::uint8_t fourcc[] = {0x64, 0x74, 0x61, 0x6E};
 
-} // namespace dots::detail
+} // namespace dtan::detail
 
-namespace dots {
+namespace dtan {
 
 /// What a call of decoder::feed read.
 struct fed {
@@ -515,10 +505,13 @@ public:
 
   /// Ends the input.
   ///
-  /// @return nothing, or TRUNCATED if the stream has not ended, or the
+  /// @return nothing, or INVALID_TEXT if a text run cut short ends inside
+  /// a sequence (ERR-5), else TRUNCATED if the stream has not ended, or the
   /// error of the stream
   auto finish() -> std::expected<void, error> {
-    if (state_ != state::ended && state_ != state::failed) {
+    if (state_ == state::run_data && text_ && utf8_.pending()) {
+      fail(code::invalid_text, sequence_offset_);
+    } else if (state_ != state::ended && state_ != state::failed) {
       fail(code::truncated, offset_);
     }
     if (failure_) {
@@ -639,33 +632,27 @@ private:
   auto header_field(std::uint64_t value) -> void {
     switch (field_++) {
     case 0:
-      fields_.dots_version.major = value;
+      fields_.dtan_version.major = value;
       if (value != spec_major) {
         fail(code::unsupported_version, leb128_offset_);
       }
       return;
     case 1:
-      fields_.dots_version.minor = value;
+      fields_.dtan_version.minor = value;
       if (value != spec_minor) {
         fail(code::unsupported_version, leb128_offset_);
       }
       return;
     case 2:
-      fields_.dots_version.update = value;
+      fields_.dtan_version.update = value;
       return;
     case 3:
-      fields_.flags = value;
-      if ((value & ~detail::contains_text) != 0) {
-        fail(code::invalid_value, leb128_offset_);
-      }
-      return;
-    case 4:
       fields_.dimensions.x = value;
       if (value == 0) {
         fail(code::invalid_value, leb128_offset_);
       }
       return;
-    case 5:
+    case 4:
       fields_.dimensions.y = value;
       if (value == 0) {
         fail(code::invalid_value, leb128_offset_);
@@ -708,10 +695,6 @@ private:
              std::optional<frame> &completed) -> void {
     if (octet == detail::token_start_of_run) {
       text_ = state_ == state::text_layer;
-      if (text_ && (header_->flags & detail::contains_text) == 0) {
-        fail(code::unexpected_text, offset_);
-        return;
-      }
       state_ = state::run_x;
     } else if (octet != end) {
       fail(code::malformed, offset_);
@@ -798,9 +781,9 @@ private:
   }
 };
 
-} // namespace dots
+} // namespace dtan
 
-namespace dots {
+namespace dtan {
 
 /// Writes a stream: start, then put for each frame, then finish. Each call
 /// checks its input whole before writing, so a refused call writes nothing
@@ -827,10 +810,9 @@ public:
     for (const std::uint8_t octet : detail::fourcc) {
       out = write(octet, std::move(out));
     }
-    out = write_leb128(h.dots_version.major, std::move(out));
-    out = write_leb128(h.dots_version.minor, std::move(out));
-    out = write_leb128(h.dots_version.update, std::move(out));
-    out = write_leb128(h.flags, std::move(out));
+    out = write_leb128(h.dtan_version.major, std::move(out));
+    out = write_leb128(h.dtan_version.minor, std::move(out));
+    out = write_leb128(h.dtan_version.update, std::move(out));
     out = write_leb128(h.dimensions.x, std::move(out));
     out = write_leb128(h.dimensions.y, std::move(out));
     return write_leb128(h.frame_rate, std::move(out));
@@ -916,6 +898,6 @@ private:
   }
 };
 
-} // namespace dots
+} // namespace dtan
 
-#endif // DOTS_HPP
+#endif // DTAN_HPP

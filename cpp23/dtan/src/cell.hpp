@@ -8,7 +8,7 @@
 
 #include <cstdint>
 
-namespace dots {
+namespace dtan {
 
 /// A cell of the state.
 struct cell {
@@ -18,7 +18,7 @@ struct cell {
   friend auto operator==(const cell &, const cell &) -> bool = default;
 };
 
-/// The Braille pattern of a block (Section 5 of dots-content.md).
+/// The Braille pattern of a block (Section 5 of dtan/content.md).
 ///
 /// @param block a block
 /// @return its Braille pattern, U+2800 to U+28FF
@@ -35,4 +35,4 @@ constexpr auto braille(std::uint8_t block) -> char32_t {
   return pattern;
 }
 
-} // namespace dots
+} // namespace dtan

@@ -11,13 +11,13 @@
 
 #include <cstdint>
 
-namespace dots {
+namespace dtan {
 
 /// The major version a stream carries (HDR-1).
 inline constexpr std::uint64_t spec_major = 0;
 
 /// The minor version a stream carries (HDR-1).
-inline constexpr std::uint64_t spec_minor = 2;
+inline constexpr std::uint64_t spec_minor = 3;
 
 /// A version (Section 4.3).
 struct version {
@@ -30,8 +30,7 @@ struct version {
 
 /// The header of a stream (Section 5).
 struct header {
-  version dots_version;
-  std::uint64_t flags;      ///< bit 0: contains-text
+  version dtan_version;
   coordinate_2d dimensions; ///< columns, rows
   std::uint64_t frame_rate;
 
@@ -40,16 +39,13 @@ struct header {
 
 namespace detail {
 
-inline constexpr std::uint64_t contains_text = 1;
-
 // The stream requirements of a header.
 constexpr auto check(const header &h) -> code {
-  if (h.dots_version.major != spec_major ||
-      h.dots_version.minor != spec_minor) {
+  if (h.dtan_version.major != spec_major ||
+      h.dtan_version.minor != spec_minor) {
     return code::unsupported_version;
   }
-  if (h.dimensions.x == 0 || h.dimensions.y == 0 ||
-      (h.flags & ~contains_text) != 0) {
+  if (h.dimensions.x == 0 || h.dimensions.y == 0) {
     return code::invalid_value;
   }
   if (h.dimensions.x > (UINT64_MAX / h.dimensions.y)) {
@@ -60,4 +56,4 @@ constexpr auto check(const header &h) -> code {
 
 } // namespace detail
 
-} // namespace dots
+} // namespace dtan

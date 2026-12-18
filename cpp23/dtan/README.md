@@ -3,20 +3,20 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 Copyright (c) 2026 Pawel Pajor
 -->
 
-# cpp23
+# cpp23/dtan
 
-C++23 port: a single header, `dots.hpp`, standard library only, written from the specification.
+C++23 port of DTAN: a single header, `dtan.hpp`, standard library only, written from the specification.
 It needs `std::expected`: GCC 13, or Clang 19 with libstdc++, or later.
 
 The unit is a frame. A `decoder` reads frames one at a time, an
 `encoder` writes them, and a `composer` applies them to the state of
-the grid. Nothing throws: every failure is a `dots::error` in a
+the grid. Nothing throws: every failure is a `dtan::error` in a
 `std::expected`.
 
 ## Reading
 
 ```cpp
-dots::decoder decoder;
+dtan::decoder decoder;
 std::span<const std::byte> input = ...; // any piece of the stream
 
 while (!input.empty()) {
@@ -38,7 +38,7 @@ auto end = decoder.finish(); // TRUNCATED if the stream has not ended
 the frames, apply each to a composer:
 
 ```cpp
-auto composer = dots::composer::create(*decoder.stream_header());
+auto composer = dtan::composer::create(*decoder.stream_header());
 
 composer->apply(frame);
 composer->cells(); // cell (x, y) at y * columns + x
@@ -48,8 +48,8 @@ composer->cells(); // cell (x, y) at y * columns + x
 
 ```cpp
 std::vector<std::byte> out;
-dots::encoder encoder;
-const dots::header header = {{0, 2, 0}, 1, {16, 4}, 10}; // contains-text
+dtan::encoder encoder;
+const dtan::header header = {{0, 3, 0}, {16, 4}, 10};
 
 encoder.start(header, std::back_inserter(out));
 encoder.put({true, {}, {{{0, 0}, "Hi"}}}, std::back_inserter(out));
@@ -72,22 +72,22 @@ cmake -S tests/package -B build-package -DCMAKE_PREFIX_PATH="$PWD/install" \
 
 ## Source
 
-`dots.hpp` is generated from the parts in `src`: edit those, then run
+`dtan.hpp` is generated from the parts in `src`: edit those, then run
 
 ```sh
 cmake -P cmake/amalgamate.cmake
 ```
 
-The tests build against the parts; CI checks that `dots.hpp` is
+The tests build against the parts; CI checks that `dtan.hpp` is
 generated from them.
 
 ## Documentation
 
-The documentation of `dots.hpp`, from its Doxygen comments, is at
-<https://pawelpajor.github.io/dots-codec/cpp23/>, built from `main`.
+The documentation of `dtan.hpp`, from its Doxygen comments, is at
+<https://pawelpajor.github.io/dots-codec/cpp23/dtan/>, built from `main`.
 
 With [Doxygen](https://www.doxygen.nl) installed, `cmake --build build --target docs`
-writes the documentation of `dots.hpp` to `build/html/index.html`. A
+writes the documentation of `dtan.hpp` to `build/html/index.html`. A
 documentation error, such as a `@param` naming no parameter, fails
 the build.
 
@@ -102,8 +102,8 @@ the project:
 | [`write.cpp`](examples/write.cpp) | writes a stream of three frames      |
 
 ```sh
-build/examples/example_write hi.dots  # write a stream
-build/examples/example_read hi.dots   # print its frames
+build/examples/example_write hi.dtan  # write a stream
+build/examples/example_read hi.dtan   # print its frames
 ```
 
 ## Tests
@@ -114,7 +114,7 @@ when it configures them; the library itself does not depend on them.
 
 ```sh
 ctest --test-dir build -R '^acceptance/' # one test per case of the validation suite
-ctest --test-dir build -R '^unit/'       # one test per test case of tests/test_dots.cpp
+ctest --test-dir build -R '^unit/'       # one test per test case of tests/test_dtan.cpp
 ctest --test-dir build -R '^example/'    # the spec's examples, and the programs in examples/
 ```
 

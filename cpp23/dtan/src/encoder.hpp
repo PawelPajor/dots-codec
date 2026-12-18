@@ -18,7 +18,7 @@
 #include <iterator>
 #include <utility>
 
-namespace dots {
+namespace dtan {
 
 /// Writes a stream: start, then put for each frame, then finish. Each call
 /// checks its input whole before writing, so a refused call writes nothing
@@ -45,10 +45,9 @@ public:
     for (const std::uint8_t octet : detail::fourcc) {
       out = write(octet, std::move(out));
     }
-    out = write_leb128(h.dots_version.major, std::move(out));
-    out = write_leb128(h.dots_version.minor, std::move(out));
-    out = write_leb128(h.dots_version.update, std::move(out));
-    out = write_leb128(h.flags, std::move(out));
+    out = write_leb128(h.dtan_version.major, std::move(out));
+    out = write_leb128(h.dtan_version.minor, std::move(out));
+    out = write_leb128(h.dtan_version.update, std::move(out));
     out = write_leb128(h.dimensions.x, std::move(out));
     out = write_leb128(h.dimensions.y, std::move(out));
     return write_leb128(h.frame_rate, std::move(out));
@@ -134,4 +133,4 @@ private:
   }
 };
 
-} // namespace dots
+} // namespace dtan

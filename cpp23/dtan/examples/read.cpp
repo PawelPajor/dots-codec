@@ -4,9 +4,9 @@
 // Reads a stream and prints each frame: one line per row, a cell's
 // character, else its block in Braille.
 //
-// Usage: read <file.dots>
+// Usage: read <file.dtan>
 
-#include <dots.hpp>
+#include <dtan.hpp>
 
 #include <array>
 #include <cstddef>
@@ -40,14 +40,14 @@ void append_utf8(std::string &out, char32_t point) {
 }
 
 // Prints the cells, one line per row.
-void print(std::span<const dots::cell> cells, std::size_t columns) {
+void print(std::span<const dtan::cell> cells, std::size_t columns) {
   std::string out;
 
   for (std::size_t i = 0; i < cells.size(); ++i) {
-    const dots::cell &cell = cells[i];
+    const dtan::cell &cell = cells[i];
 
     append_utf8(out, cell.character != 0 ? cell.character
-                                         : dots::braille(cell.block));
+                                         : dtan::braille(cell.block));
     if ((i + 1) % columns == 0) {
       out += '\n';
     }
@@ -56,8 +56,8 @@ void print(std::span<const dots::cell> cells, std::size_t columns) {
 }
 
 // Prints what went wrong.
-int report(const dots::error &error) {
-  std::cerr << "ill-formed: " << dots::code_name(error.reason) << " at offset "
+int report(const dtan::error &error) {
+  std::cerr << "ill-formed: " << dtan::code_name(error.reason) << " at offset "
             << error.offset << '\n';
   return EXIT_FAILURE;
 }
@@ -66,7 +66,7 @@ int report(const dots::error &error) {
 
 int main(int argc, char **argv) {
   if (argc != 2) {
-    std::cerr << "usage: read <file.dots>\n";
+    std::cerr << "usage: read <file.dtan>\n";
     return EXIT_FAILURE;
   }
 
@@ -78,8 +78,8 @@ int main(int argc, char **argv) {
   }
 
   std::array<std::byte, 4096> buffer;
-  dots::decoder decoder;
-  std::optional<dots::composer> composer; // once the header is read
+  dtan::decoder decoder;
+  std::optional<dtan::composer> composer; // once the header is read
   bool first = true;                      // no frame printed yet
 
   // Feed the file in buffers, up to its end.
@@ -96,7 +96,7 @@ int main(int argc, char **argv) {
         return report(fed.error());
       }
       if (!composer && decoder.stream_header()) {
-        auto created = dots::composer::create(*decoder.stream_header());
+        auto created = dtan::composer::create(*decoder.stream_header());
 
         if (!created) {
           return report(created.error());

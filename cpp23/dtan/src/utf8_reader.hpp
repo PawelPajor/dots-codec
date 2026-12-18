@@ -11,7 +11,7 @@
 #include <cstdint>
 #include <string_view>
 
-namespace dots::detail {
+namespace dtan::detail {
 
 // Well-formed UTF-8 (RFC 3629), octet by octet.
 struct utf8_reader {
@@ -84,4 +84,4 @@ template <class F> constexpr auto each_character(std::string_view text, F f) {
   return !reader.pending();
 }
 
-} // namespace dots::detail
+} // namespace dtan::detail

@@ -10,7 +10,7 @@
 
 #include <cstdint>
 
-namespace dots::detail {
+namespace dtan::detail {
 
 // A leb128 (Section 4.1), octet by octet. A value above MAX_VALUE is known
 // only once the leb128 ends: an octet sequence that never matches has no
@@ -39,4 +39,4 @@ struct leb128_reader {
   }
 };
 
-} // namespace dots::detail
+} // namespace dtan::detail
