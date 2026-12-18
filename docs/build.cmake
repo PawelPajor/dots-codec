@@ -6,8 +6,8 @@
 #   cmake -P docs/build.cmake
 #
 # The main landing page, docs/index.md, is at the root. Each language it
-# links to, as [Name](<language>/index.html), has its documentation built
-# by <language>/CMakeLists.txt (target docs) into <language>/. Needs Doxygen.
+# links to, as [Name](<dir>/index.html), has its documentation built by
+# <dir>/CMakeLists.txt (target docs) into <dir>/. Needs Doxygen.
 
 cmake_minimum_required(VERSION 3.21)
 
@@ -18,7 +18,7 @@ find_program(DOXYGEN doxygen REQUIRED)
 
 file(READ ${root}/docs/index.md index)
 # Without the "]" of "](": a CMake list does not split at a ";" after it.
-string(REGEX MATCHALL "\\([a-z0-9]+/index\\.html\\)" links "${index}")
+string(REGEX MATCHALL "\\([a-z0-9/]+/index\\.html\\)" links "${index}")
 if(NOT links)
   message(FATAL_ERROR "docs/index.md links to no language")
 endif()
@@ -26,7 +26,7 @@ endif()
 # Every link checked before anything is built.
 set(languages "")
 foreach(link IN LISTS links)
-  string(REGEX REPLACE "^\\(([a-z0-9]+)/.*" "\\1" language "${link}")
+  string(REGEX REPLACE "^\\(([a-z0-9/]+)/index\\.html\\)$" "\\1" language "${link}")
   if(NOT EXISTS ${root}/${language}/CMakeLists.txt)
     message(FATAL_ERROR "docs/index.md links to ${language}, which has no "
       "${language}/CMakeLists.txt")

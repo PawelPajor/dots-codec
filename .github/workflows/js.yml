@@ -15,25 +15,30 @@ jobs:
   # The .wasm does not depend on the platform: it is built once and
   # tested everywhere.
   build:
+    name: build ${{ matrix.flavour }}
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        flavour: [dots, dtan]
     steps:
       - uses: actions/checkout@v5
       - name: Install clang and wasm-ld
         run: sudo apt-get update && sudo apt-get install -y clang lld
       - name: Build
-        run: js/build.sh
+        run: js/${{ matrix.flavour }}/build.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: wasm
-          path: js/src/wasm.js
+          name: wasm-${{ matrix.flavour }}
+          path: js/${{ matrix.flavour }}/src/wasm.js
 
   test:
-    name: ${{ matrix.os }} node ${{ matrix.node }}
+    name: ${{ matrix.flavour }} ${{ matrix.os }} node ${{ matrix.node }}
     needs: build
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        flavour: [dots, dtan]
         os: [ubuntu-latest, macos-latest, windows-latest]
         node: ["22", "latest"]
     steps:
@@ -42,14 +47,14 @@ jobs:
           submodules: true
       - uses: actions/download-artifact@v4
         with:
-          name: wasm
-          path: js/src
+          name: wasm-${{ matrix.flavour }}
+          path: js/${{ matrix.flavour }}/src
       - uses: actions/setup-node@v5
         with:
           node-version: ${{ matrix.node }}
       - name: Install the test dependencies
-        working-directory: js
+        working-directory: js/${{ matrix.flavour }}
         run: npm ci
       - name: Test
-        working-directory: js
+        working-directory: js/${{ matrix.flavour }}
         run: node --test
