@@ -5,6 +5,13 @@ Copyright (c) 2026 Pawel Pajor
 
 # Changelog
 
+## cpp23/0.3.1 (unreleased)
+
+- `decoder::feed` takes one octet, not a span, and returns the frame
+  that ends at it; `fed` is removed.
+- The examples read and write the file directly, without buffers of
+  their own.
+
 ## 0.3.0 (unreleased)
 
 The ports follow

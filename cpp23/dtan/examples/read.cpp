@@ -8,15 +8,15 @@
 
 #include <dtan.hpp>
 
-#include <array>
+#include <cassert>
 #include <cstddef>
 #include <cstdlib>
+#include <expected>
 #include <fstream>
 #include <iostream>
 #include <optional>
 #include <span>
 #include <string>
-#include <utility>
 
 namespace {
 
@@ -62,6 +62,27 @@ int report(const dtan::error &error) {
   return EXIT_FAILURE;
 }
 
+// Feeds the file to the decoder octet by octet, and gives done the result of
+// each octet: the frame that ends at it, if any. Stops when done returns
+// true, at an error, or at the end of the file.
+template <class Done>
+std::expected<void, dtan::error> feed_until(std::istream &file,
+                                            dtan::decoder &decoder, Done done) {
+  for (char octet; file.get(octet);) {
+    const auto completed = decoder.feed(static_cast<std::byte>(octet));
+
+    if (!completed) {
+      return std::unexpected(completed.error());
+    }
+
+    if (done(*completed)) {
+      break;
+    }
+  }
+
+  return {};
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -77,53 +98,50 @@ int main(int argc, char **argv) {
     return EXIT_FAILURE;
   }
 
-  std::array<std::byte, 4096> buffer;
   dtan::decoder decoder;
-  std::optional<dtan::composer> composer; // once the header is read
-  bool first = true;                      // no frame printed yet
 
-  // Feed the file in buffers, up to its end.
-  while (file) {
-    file.read(reinterpret_cast<char *>(buffer.data()), buffer.size());
+  // The header.
+  const auto header_read = feed_until(
+      file, decoder, [&](const std::optional<dtan::frame> &) -> bool {
+        return decoder.stream_header().has_value();
+      });
 
-    std::span<const std::byte> input(buffer.data(),
-                                     static_cast<std::size_t>(file.gcount()));
+  if (!header_read) {
+    return report(header_read.error());
+  }
 
-    while (!input.empty()) {
-      auto fed = decoder.feed(input);
+  // The frames, if the file holds the whole header. The decoder has checked
+  // the header and each frame, so the composer accepts them.
+  if (const std::optional<dtan::header> &header = decoder.stream_header()) {
+    dtan::composer composer = *dtan::composer::create(*header);
+    const auto columns = static_cast<std::size_t>(header->dimensions.x);
 
-      if (!fed) {
-        return report(fed.error());
-      }
-      if (!composer && decoder.stream_header()) {
-        auto created = dtan::composer::create(*decoder.stream_header());
+    const auto frames_read = feed_until(
+        file, decoder, [&](const std::optional<dtan::frame> &frame) -> bool {
+          if (frame) {
+            std::cout << '\n';
+            auto expected = composer.apply(*frame);
+            assert(expected);
+            (void)expected;
+            print(composer.cells(), columns);
+          }
 
-        if (!created) {
-          return report(created.error());
-        }
-        composer = std::move(*created);
-      }
-      // Each frame: apply it to the state, print the cells.
-      if (fed->completed) {
-        if (auto applied = composer->apply(*fed->completed); !applied) {
-          return report(applied.error());
-        }
-        if (!first) {
-          std::cout << '\n';
-        }
-        first = false;
-        print(composer->cells(),
-              static_cast<std::size_t>(decoder.stream_header()->dimensions.x));
-      }
-      input = input.subspan(fed->used);
+          return false;
+        });
+
+    if (!frames_read) {
+      return report(frames_read.error());
     }
   }
+
   if (file.bad()) {
     std::cerr << "cannot read " << argv[1] << '\n';
     return EXIT_FAILURE;
   }
+
   if (auto end = decoder.finish(); !end) {
     return report(end.error());
   }
+
   return EXIT_SUCCESS;
 }

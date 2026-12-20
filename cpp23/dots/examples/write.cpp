@@ -12,9 +12,22 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
-#include <vector>
+#include <ostream>
+
+// The standard has no iterator writing std::byte to a file. This makes one:
+// std::ostream_iterator<octet>.
+struct octet {
+  std::byte value;
+
+  octet(std::byte b) : value{b} {}
+};
+
+static auto operator<<(std::ostream &stream, octet o) -> std::ostream & {
+  return stream.put(std::to_integer<char>(o.value));
+}
 
 int main(int argc, char **argv) {
+
   if (argc != 2) {
     std::cerr << "usage: write <file.dots>\n";
     return EXIT_FAILURE;
@@ -22,6 +35,7 @@ int main(int argc, char **argv) {
 
   const dots::header header = {
       {dots::spec_major, dots::spec_minor, 0}, {16, 4}, 10};
+
   const dots::frame frames[] = {
       // Frame 1: four blocks at the top left, two at the bottom right.
       {true, {{{0, 0}, {0xFF, 0xAA, 0x55, 0x0F}}, {{14, 3}, {0x39, 0x47}}}},
@@ -30,34 +44,42 @@ int main(int argc, char **argv) {
       // Frame 3: a clear, then a line of blocks on the second row.
       {true, {{{2, 1}, {0x0F, 0x0F, 0x0F, 0x0F, 0x0F, 0x0F}}}},
   };
-  std::vector<std::byte> octets;
+
+  std::ofstream file(argv[1], std::ios::binary);
+  if (!file) {
+    std::cerr << "cannot open " << argv[1] << '\n';
+    return EXIT_FAILURE;
+  }
+
+  const std::ostream_iterator<octet> out(file);
   dots::encoder encoder;
 
-  // The header, each frame, then end-of-stream.
-  auto written = encoder.start(header, std::back_inserter(octets));
+  // Header
+  auto written = encoder.start(header, out);
 
+  // Frames
   for (const dots::frame &frame : frames) {
     if (!written) {
       break;
     }
-    written = encoder.put(frame, std::back_inserter(octets));
+    written = encoder.put(frame, out);
   }
+
+  // End of stream
   if (written) {
-    written = encoder.finish(std::back_inserter(octets));
+    written = encoder.finish(out);
   }
+
   if (!written) {
     std::cerr << "refused: " << dots::code_name(written.error().reason) << '\n';
     return EXIT_FAILURE;
   }
 
-  std::ofstream file(argv[1], std::ios::binary);
-
-  file.write(reinterpret_cast<const char *>(octets.data()),
-             static_cast<std::streamsize>(octets.size()));
   file.close();
   if (!file) {
-    std::cerr << "cannot write " << argv[1] << '\n';
+    std::cerr << "could not write " << argv[1] << '\n';
     return EXIT_FAILURE;
   }
+
   return EXIT_SUCCESS;
 }

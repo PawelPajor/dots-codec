@@ -36,22 +36,23 @@ auto encode(const std::vector<dots::frame> &frames) -> std::vector<std::byte> {
   return out;
 }
 
-// Feeds input whole, one call after another, and gives each frame.
+// Feeds input octet by octet, and gives each frame.
 auto decode(dots::decoder &decoder, std::span<const std::byte> input)
     -> std::expected<std::vector<dots::frame>, dots::error> {
   std::vector<dots::frame> frames;
 
-  while (!input.empty()) {
-    auto got = decoder.feed(input);
+  for (const std::byte octet : input) {
+    auto got = decoder.feed(octet);
 
     if (!got) {
       return std::unexpected(got.error());
     }
-    if (got->completed) {
-      frames.push_back(std::move(*got->completed));
+
+    if (*got) {
+      frames.push_back(std::move(**got));
     }
-    input = input.subspan(got->used);
   }
+
   return frames;
 }
 
@@ -69,25 +70,6 @@ TEST_CASE("round_trip") {
   CHECK(decoder.stream_header() == sample_header);
 }
 
-TEST_CASE("octet_by_octet") {
-  const std::vector<dots::frame> frames = {hello(), hello()};
-  const std::vector<std::byte> stream = encode(frames);
-  std::vector<dots::frame> decoded;
-  dots::decoder decoder;
-
-  for (const std::byte octet : stream) {
-    auto got = decoder.feed(std::span(&octet, 1));
-
-    REQUIRE(got.has_value());
-    CHECK(got->used == 1);
-    if (got->completed) {
-      decoded.push_back(std::move(*got->completed));
-    }
-  }
-  CHECK(decoded == frames);
-  CHECK(decoder.finish().has_value());
-}
-
 TEST_CASE("truncated") {
   std::vector<std::byte> stream = encode({hello()});
   dots::decoder decoder;
@@ -98,31 +80,29 @@ TEST_CASE("truncated") {
         std::unexpected(dots::error{dots::code::truncated, stream.size()}));
 }
 
-TEST_CASE("one_frame_at_a_time") {
-  const std::vector<std::byte> stream = encode({hello(), hello()});
-  std::vector<std::byte> trailing = stream;
+TEST_CASE("frame_at_its_last_octet") {
+  const std::size_t one_frame = encode({hello()}).size();
+  std::vector<std::byte> stream = encode({hello(), hello()});
+  const std::size_t two_frames = stream.size();
+  std::vector<std::size_t> ends; // octets fed when each frame came
+  std::size_t count = 0;
   dots::decoder decoder;
 
-  trailing.push_back(std::byte{0x42}); // after end-of-stream (STR-2)
+  stream.push_back(std::byte{0x42}); // after end-of-stream (STR-2)
 
-  auto first = decoder.feed(trailing);
+  for (const std::byte octet : stream) {
+    const auto got = decoder.feed(octet);
 
-  REQUIRE(first.has_value());
-  CHECK(first->completed == hello());
-  CHECK(first->used < stream.size());
+    ++count;
+    REQUIRE(got.has_value());
+    if (*got) {
+      CHECK(**got == hello());
+      ends.push_back(count);
+    }
+  }
 
-  auto second = decoder.feed(std::span(trailing).subspan(first->used));
-
-  REQUIRE(second.has_value());
-  CHECK(second->completed == hello());
-
-  const std::span<const std::byte> rest =
-      std::span(trailing).subspan(first->used + second->used);
-  auto end = decoder.feed(rest);
-
-  REQUIRE(end.has_value());
-  CHECK(!end->completed);
-  CHECK(end->used == rest.size());
+  // Each size counts end-of-stream, one octet.
+  CHECK(ends == std::vector<std::size_t>{one_frame - 1, two_frames - 1});
   CHECK(decoder.finish().has_value());
 }
 
@@ -140,6 +120,7 @@ TEST_CASE("too_large") {
   CHECK(encoder.start({{0, 3, 0}, {1ULL << 32, 1ULL << 32}, 0},
                       std::back_inserter(out)) ==
         std::unexpected(dots::error{dots::code::too_large, 0}));
+
   CHECK(encoder
             .start({{0, 3, 0}, {1ULL << 32, (1ULL << 32) - 1}, 0},
                    std::back_inserter(out))

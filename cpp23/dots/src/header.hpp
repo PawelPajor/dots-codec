@@ -41,16 +41,20 @@ namespace detail {
 
 // The stream requirements of a header.
 constexpr auto check(const header &h) -> code {
+
   if (h.dots_version.major != spec_major ||
       h.dots_version.minor != spec_minor) {
     return code::unsupported_version;
   }
+
   if (h.dimensions.x == 0 || h.dimensions.y == 0) {
     return code::invalid_value;
   }
+
   if (h.dimensions.x > (UINT64_MAX / h.dimensions.y)) {
     return code::too_large;
   }
+
   return code::ok;
 }
 

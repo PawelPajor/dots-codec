@@ -17,20 +17,17 @@ the grid. Nothing throws: every failure is a `dots::error` in a
 
 ```cpp
 dots::decoder decoder;
-std::span<const std::byte> input = ...; // any piece of the stream
 
-while (!input.empty()) {
-  auto fed = decoder.feed(input);
+for (std::byte octet : ...) { // from a file, a socket, memory
+  auto completed = decoder.feed(octet);
 
-  if (!fed) {
-    // fed.error(): its code and offset
+  if (!completed) {
+    // completed.error(): its code and offset
+  } else if (*completed) {
+    // **completed: the frame that ended at this octet
   }
-  if (fed->completed) {
-    // *fed->completed: the next frame
-  }
-  input = input.subspan(fed->used);
 }
-// ... more pieces, then:
+
 auto end = decoder.finish(); // TRUNCATED if the stream has not ended
 ```
 

@@ -35,12 +35,15 @@ namespace detail {
 
 // The stream requirements of a frame of a stream with the header h.
 constexpr auto check(const header &h, const frame &f) -> code {
+
+  const auto [width, height] = h.dimensions;
   for (const run &r : f.runs) {
-    if (r.position.x >= h.dimensions.x || r.position.y >= h.dimensions.y ||
-        r.blocks.size() > h.dimensions.x - r.position.x) {
+    const auto [x, y] = r.position;
+    if (x >= width || y >= height || r.blocks.size() > width - x) {
       return code::outside_grid;
     }
   }
+
   return code::ok;
 }
 

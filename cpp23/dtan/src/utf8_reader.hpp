@@ -26,9 +26,11 @@ struct utf8_reader {
     if (needed == 0) {
       return lead(octet);
     }
+
     if (octet < lower || octet > upper) {
       return step::invalid;
     }
+
     value = (value << 6) | (octet & 0x3F);
     lower = 0x80;
     upper = 0xBF;
@@ -46,23 +48,28 @@ private:
   constexpr auto lead(std::uint8_t octet) -> step {
     lower = 0x80;
     upper = 0xBF;
+
     if (octet < 0x80) {
       value = octet;
       return step::done;
     }
+
     if (octet >= 0xC2 && octet <= 0xDF) {
       return begin(octet & 0x1F, 1);
     }
+
     if (octet >= 0xE0 && octet <= 0xEF) {
       lower = octet == 0xE0 ? 0xA0 : 0x80;
       upper = octet == 0xED ? 0x9F : 0xBF;
       return begin(octet & 0x0F, 2);
     }
+
     if (octet >= 0xF0 && octet <= 0xF4) {
       lower = octet == 0xF0 ? 0x90 : 0x80;
       upper = octet == 0xF4 ? 0x8F : 0xBF;
       return begin(octet & 0x07, 3);
     }
+
     return step::invalid;
   }
 };
@@ -77,10 +84,12 @@ template <class F> constexpr auto each_character(std::string_view text, F f) {
     if (s == step::invalid) {
       return false;
     }
+
     if (s == step::done) {
       f(reader.value);
     }
   }
+
   return !reader.pending();
 }
 

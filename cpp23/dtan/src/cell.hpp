@@ -32,6 +32,7 @@ constexpr auto braille(std::uint8_t block) -> char32_t {
       pattern += added[bit];
     }
   }
+
   return pattern;
 }
 

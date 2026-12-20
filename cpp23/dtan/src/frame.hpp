@@ -57,19 +57,23 @@ constexpr auto check(const header &h, const frame &f) -> code {
       return code::outside_grid;
     }
   }
+
   for (const text_run &run : f.text_layer) {
     std::uint64_t characters = 0;
 
     if (!inside(run.position)) {
       return code::outside_grid;
     }
+
     if (!each_character(run.text, [&](char32_t) -> void { ++characters; })) {
       return code::invalid_text;
     }
+
     if (characters > h.dimensions.x - run.position.x) {
       return code::outside_grid;
     }
   }
+
   return code::ok;
 }
 

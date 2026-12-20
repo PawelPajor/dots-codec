@@ -2,11 +2,11 @@
 // Copyright (c) 2026 Pawel Pajor
 //
 // One stream: test_acceptance <dir> <name>, of the validation suite as
-// accept/name or reject/name, or of the examples. Read whole and octet by
-// octet. A reject case gives the code and offset of its .meta. Any other
-// stream is accepted, with the header of its .meta if it has one, composed
-// and compared with its .surface if it has one, and written again: octet
-// for octet the same stream, up to its end-of-stream (STR-2).
+// accept/name or reject/name, or of the examples. A reject case gives the
+// code and offset of its .meta. Any other stream is accepted, with the
+// header of its .meta if it has one, composed and compared with its
+// .surface if it has one, and written again: octet for octet the same
+// stream, up to its end-of-stream (STR-2).
 
 #include "dots.hpp"
 
@@ -113,33 +113,22 @@ struct outcome {
   std::optional<dots::header> header;
   std::vector<dots::frame> frames;
   dots::error result;
-
-  auto operator==(const outcome &) const -> bool = default;
 };
 
-// Decodes the stream in pieces of the given size.
-auto decode(std::span<const std::byte> stream, std::size_t piece) -> outcome {
+// Decodes the stream.
+auto decode(std::span<const std::byte> stream) -> outcome {
   dots::decoder decoder;
   outcome o{std::nullopt, {}, {dots::code::ok, 0}};
 
-  for (std::size_t at = 0; at < stream.size(); at += piece) {
-    std::span<const std::byte> input =
-        stream.subspan(at, std::min(piece, stream.size() - at));
+  for (const std::byte octet : stream) {
+    auto got = decoder.feed(octet);
 
-    while (!input.empty()) {
-      auto got = decoder.feed(input);
-
-      if (!got) {
-        o.result = got.error();
-        break;
-      }
-      if (got->completed) {
-        o.frames.push_back(std::move(*got->completed));
-      }
-      input = input.subspan(got->used);
-    }
-    if (o.result.reason != dots::code::ok) {
+    if (!got) {
+      o.result = got.error();
       break;
+    }
+    if (*got) {
+      o.frames.push_back(std::move(**got));
     }
   }
   if (o.result.reason == dots::code::ok) {
@@ -213,14 +202,12 @@ auto main(int argc, char **argv) -> int {
 
   const std::string bytes = read(base.string() + ".dots");
   const std::span<const std::byte> stream = std::as_bytes(std::span(bytes));
-  const outcome whole = decode(stream, stream.size() + 1);
+  const outcome decoded = decode(stream);
 
-  if (decode(stream, 1) != whole) {
-    return fail("octet by octet differs from whole");
-  }
   if (reject) {
-    const std::string got = std::string(dots::code_name(whole.result.reason)) +
-                            " at " + std::to_string(whole.result.offset);
+    const std::string got =
+        std::string(dots::code_name(decoded.result.reason)) + " at " +
+        std::to_string(decoded.result.offset);
     const auto code = meta["code"].value_exact<std::string>();
     const auto offset = meta["offset"].value_exact<std::int64_t>();
 
@@ -233,9 +220,9 @@ auto main(int argc, char **argv) -> int {
 
     return got == want ? 0 : fail(got + ", want " + want);
   }
-  if (whole.result.reason != dots::code::ok) {
-    return fail(std::string(dots::code_name(whole.result.reason)) + " at " +
-                std::to_string(whole.result.offset));
+  if (decoded.result.reason != dots::code::ok) {
+    return fail(std::string(dots::code_name(decoded.result.reason)) + " at " +
+                std::to_string(decoded.result.offset));
   }
   if (accept) {
     const auto want = meta_header(meta);
@@ -243,18 +230,18 @@ auto main(int argc, char **argv) -> int {
     if (!want || meta.contains("code")) {
       return fail("an accept case's .meta without a well-formed [header]");
     }
-    if (whole.header != want) {
+    if (decoded.header != want) {
       return fail("header differs");
     }
   }
   if (std::filesystem::exists(base.string() + ".surface") &&
-      surface(whole) != read(base.string() + ".surface")) {
+      surface(decoded) != read(base.string() + ".surface")) {
     return fail("surface differs");
   }
 
   // A complete stream that the original starts with is the original up to
   // its end-of-stream: the octets after it are not part of the stream.
-  const std::vector<std::byte> again = encode(whole);
+  const std::vector<std::byte> again = encode(decoded);
 
   if (again.empty() || again.size() > stream.size() ||
       !std::ranges::equal(again, stream.first(again.size()))) {

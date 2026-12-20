@@ -49,12 +49,15 @@ public:
     if (const code c = detail::check(header_, f); c != code::ok) {
       return std::unexpected(error{c, 0});
     }
+
     if (f.clear) {
       std::ranges::fill(writable(), std::uint8_t{0x00});
     }
+
     for (const run &r : f.runs) {
       std::ranges::copy(r.blocks, writable().begin() + index(r.position));
     }
+
     return {};
   }
 

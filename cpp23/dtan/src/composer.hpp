@@ -48,12 +48,15 @@ public:
   /// @return nothing, or the error of a frame that breaks a stream
   /// requirement
   auto apply(const frame &f) -> std::expected<void, error> {
+
     if (const code c = detail::check(header_, f); c != code::ok) {
       return std::unexpected(error{c, 0});
     }
+
     if (f.clear) {
       std::ranges::fill(writable(), cell{});
     }
+
     for (const block_run &run : f.block_layer) {
       std::size_t i = index(run.position);
 
@@ -61,12 +64,14 @@ public:
         cells_[i++].block = block;
       }
     }
+
     for (const text_run &run : f.text_layer) {
       std::size_t i = index(run.position);
 
       detail::each_character(
           run.text, [&](char32_t c) -> void { cells_[i++].character = c; });
     }
+
     return {};
   }
 

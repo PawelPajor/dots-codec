@@ -5,7 +5,7 @@
 /// Reader and writer of DOTS streams, in C++23.
 ///
 /// The unit is a frame. A decoder reads frames, one at a time, from octets
-/// fed to it in pieces of any size, an encoder writes frames to an output
+/// fed to it one by one, an encoder writes frames to an output
 /// iterator, and a composer applies frames to the state of the grid.
 /// Nothing throws: every failure is an error, in a std::expected. Names in
 /// dots::detail are not part of the interface, and may change at any time.

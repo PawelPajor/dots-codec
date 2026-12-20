@@ -16,6 +16,7 @@ namespace dtan::detail {
 // only once the leb128 ends: an octet sequence that never matches has no
 // value (INT-2).
 struct leb128_reader {
+
   std::uint64_t value = 0;
   unsigned shift = 0;
   bool too_large = false;
@@ -31,6 +32,7 @@ struct leb128_reader {
     } else {
       too_large = too_large || payload != 0;
     }
+
     if (octet & 0x80) {
       shift = shift < 70 ? shift + 7 : shift;
       return step::more;

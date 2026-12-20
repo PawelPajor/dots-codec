@@ -31,10 +31,12 @@ struct leb128_reader {
     } else {
       too_large = too_large || payload != 0;
     }
+
     if (octet & 0x80) {
       shift = shift < 70 ? shift + 7 : shift;
       return step::more;
     }
+
     return shift != 0 && octet == 0 ? step::invalid : step::done;
   }
 };

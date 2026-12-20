@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Pawel Pajor
 
 /// @file decoder.hpp
-/// The decoder, and what it reads.
+/// The decoder.
 
 #pragma once
 
@@ -15,52 +15,37 @@
 #include "tokens.hpp"
 #include "utf8_reader.hpp"
 
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <optional>
-#include <span>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace dtan {
 
-/// What a call of decoder::feed read.
-struct fed {
-  std::size_t used;               ///< octets of the input read
-  std::optional<frame> completed; ///< the frame that ended at the last of them
-};
-
-/// Reads a stream fed in pieces of any size, in order.
+/// Reads a stream fed octet by octet, in order.
 class decoder {
 public:
-  /// Reads input up to the end of the next frame, and gives that frame, or
-  /// all input and no frame. The rest of the input, input.subspan(used), is
-  /// for the next call. After end-of-stream, uses all input and ignores it
-  /// (STR-2); after an error, gives it again.
+  /// Reads the next octet of the stream. After end-of-stream, ignores it
+  /// (STR-2); after an error, gives the error again.
   ///
-  /// @param input the next octets of the stream
-  /// @return what was read, or the error of the stream
-  auto feed(std::span<const std::byte> input) -> std::expected<fed, error> {
-    fed result{0, std::nullopt};
+  /// @param octet the next octet of the stream
+  /// @return the frame that ends at this octet, or nothing if none does, or
+  /// the error of the stream
+  auto feed(std::byte octet) -> std::expected<std::optional<frame>, error> {
+    std::optional<frame> completed;
 
-    for (const std::byte octet : input) {
-      if (state_ == state::ended || state_ == state::failed) {
-        break;
-      }
-      step(std::to_integer<std::uint8_t>(octet), result.completed);
-      ++offset_;
-      ++result.used;
-      if (result.completed) {
-        return result;
-      }
-    }
+    step(std::to_integer<std::uint8_t>(octet), completed);
+    ++offset_;
+
     if (failure_) {
       return std::unexpected(*failure_);
     }
-    result.used = input.size();
-    return result;
+
+    return completed;
   }
 
   /// Ends the input.
@@ -69,14 +54,17 @@ public:
   /// a sequence (ERR-5), else TRUNCATED if the stream has not ended, or the
   /// error of the stream
   auto finish() -> std::expected<void, error> {
+
     if (state_ == state::run_data && text_ && utf8_.pending()) {
       fail(code::invalid_text, sequence_offset_);
     } else if (state_ != state::ended && state_ != state::failed) {
       fail(code::truncated, offset_);
     }
+
     if (failure_) {
       return std::unexpected(*failure_);
     }
+
     return {};
   }
 
@@ -102,12 +90,22 @@ private:
     failed,
   };
 
+  enum class header_field_offset {
+    major,
+    minor,
+    update,
+    width,
+    height,
+    frame_rate,
+    invalid
+  };
+
   state state_ = state::fourcc;
   std::uint64_t offset_ = 0; // of the octet being read
   std::optional<error> failure_;
   std::optional<header> header_;
   header fields_{};
-  int field_ = 0; // the next field of the header, in stream order
+  header_field_offset field_offset_{header_field_offset::major};
   detail::leb128_reader leb128_;
   std::uint64_t leb128_offset_ = 0;
   frame frame_{};
@@ -151,7 +149,9 @@ private:
   }
 
   auto step(std::uint8_t octet, std::optional<frame> &completed) -> void {
+
     switch (state_) {
+
     case state::fourcc:
       if (octet != detail::fourcc[offset_]) {
         fail(code::malformed, offset_);
@@ -159,20 +159,25 @@ private:
         state_ = state::header_field;
       }
       return;
+
     case state::header_field:
       if (const auto value = leb128(octet)) {
         header_field(*value);
       }
       return;
+
     case state::frame_start:
       frame_start(octet, completed);
       return;
+
     case state::block_layer:
       layer(octet, detail::token_end_of_blocks, completed);
       return;
+
     case state::text_layer:
       layer(octet, detail::token_end_of_text, completed);
       return;
+
     case state::run_x:
     case state::run_y:
     case state::run_count:
@@ -180,9 +185,11 @@ private:
         run_field(*value);
       }
       return;
+
     case state::run_data:
       run_data(octet);
       return;
+
     case state::ended:
     case state::failed:
       return;
@@ -190,60 +197,82 @@ private:
   }
 
   auto header_field(std::uint64_t value) -> void {
-    switch (field_++) {
-    case 0:
+
+    switch (field_offset_) {
+
+    case header_field_offset::major:
       fields_.dtan_version.major = value;
+      field_offset_ = header_field_offset::minor;
       if (value != spec_major) {
         fail(code::unsupported_version, leb128_offset_);
       }
       return;
-    case 1:
+
+    case header_field_offset::minor:
       fields_.dtan_version.minor = value;
+      field_offset_ = header_field_offset::update;
       if (value != spec_minor) {
         fail(code::unsupported_version, leb128_offset_);
       }
       return;
-    case 2:
+
+    case header_field_offset::update:
       fields_.dtan_version.update = value;
+      field_offset_ = header_field_offset::width;
       return;
-    case 3:
+
+    case header_field_offset::width:
       fields_.dimensions.x = value;
+      field_offset_ = header_field_offset::height;
       if (value == 0) {
         fail(code::invalid_value, leb128_offset_);
       }
       return;
-    case 4:
+
+    case header_field_offset::height:
       fields_.dimensions.y = value;
+      field_offset_ = header_field_offset::frame_rate;
       if (value == 0) {
         fail(code::invalid_value, leb128_offset_);
       } else if (fields_.dimensions.x > (UINT64_MAX / value)) {
         fail(code::too_large, leb128_offset_);
       }
       return;
-    default:
+
+    case header_field_offset::frame_rate:
       fields_.frame_rate = value;
+      field_offset_ = header_field_offset::invalid;
       header_ = fields_;
       state_ = state::frame_start;
+      return;
+
+    default:
+      assert(false && "Invalid header offset");
       return;
     }
   }
 
   auto frame_start(std::uint8_t octet, std::optional<frame> &completed)
       -> void {
+
     switch (octet) {
+
     case detail::token_end_of_stream:
       state_ = state::ended;
       return;
+
     case detail::token_clear:
       frame_ = frame{true, {}, {}};
       state_ = state::block_layer;
       return;
+
     case detail::token_start_of_run:
     case detail::token_end_of_blocks:
       frame_ = frame{false, {}, {}};
       state_ = state::block_layer;
       layer(octet, detail::token_end_of_blocks, completed);
       return;
+
     default:
       fail(code::malformed, offset_);
       return;
@@ -253,6 +282,7 @@ private:
   // An octet where a run or the end of the layer comes.
   auto layer(std::uint8_t octet, std::uint8_t end,
              std::optional<frame> &completed) -> void {
+
     if (octet == detail::token_start_of_run) {
       text_ = state_ == state::text_layer;
       state_ = state::run_x;
@@ -268,7 +298,9 @@ private:
   }
 
   auto run_field(std::uint64_t value) -> void {
+
     switch (state_) {
+
     case state::run_x:
       position_.x = value;
       if (value >= header_->dimensions.x) {
@@ -277,6 +309,7 @@ private:
       }
       state_ = state::run_y;
       return;
+
     case state::run_y:
       position_.y = value;
       if (value >= header_->dimensions.y) {
@@ -285,13 +318,18 @@ private:
       }
       state_ = state::run_count;
       return;
-    default:
+
+    case state::run_count:
       remaining_ = value;
       characters_ = 0;
       state_ = state::run_data;
       if (remaining_ == 0) {
         end_run();
       }
+      return;
+
+    default:
+      assert(false && "Invalid run_field value");
       return;
     }
   }
@@ -304,6 +342,7 @@ private:
         fail(code::outside_grid, offset_);
         return;
       }
+
       blocks_.push_back(octet);
     } else {
       if (!utf8_.pending()) {
@@ -317,12 +356,15 @@ private:
         fail(code::invalid_text, sequence_offset_);
         return;
       }
+
       if (s == detail::step::done && characters_++ >= room) {
         fail(code::outside_grid, sequence_offset_);
         return;
       }
+
       text_data_.push_back(static_cast<char>(octet));
     }
+
     if (--remaining_ == 0) {
       end_run();
     }
