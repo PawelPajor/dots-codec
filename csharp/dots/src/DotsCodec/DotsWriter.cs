@@ -2,23 +2,27 @@
 // Copyright (c) 2026 Pawel Pajor
 
 using System;
-using System.Buffers;
+using System.Collections.Immutable;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace Dots;
 
-/// <summary>Writes a stream: its header, then its frames, and
+/// <summary>Writes a stream: its header, then its events, and
 /// <c>end-of-stream</c> on <see cref="Complete"/>.</summary>
 /// <remarks>It writes only well-formed streams. Disposing it without
 /// <see cref="Complete"/> leaves the stream without <c>end-of-stream</c>.
-/// After a failure of the <see cref="Stream"/>, the writer can't be used.</remarks>
+/// After a failure of the <see cref="Stream"/>, the writer can't be used. The
+/// writer gives the stream one octet at a time and buffers nothing: a stream
+/// that is slow to write by octets, such as a network one, goes in a
+/// <see cref="BufferedStream"/>; a <see cref="FileStream"/> needs none.</remarks>
 public sealed class DotsWriter : IDisposable, IAsyncDisposable
 {
-    private readonly ArrayBufferWriter<byte> _buffer = new();
+    private readonly byte[] _octet = new byte[1]; // Stream has no WriteByteAsync
     private readonly Stream _stream;
     private readonly bool _leaveOpen;
+    private bool _inFrame;
     private bool _completed;
     private bool _broken;
     private bool _disposed;
@@ -30,13 +34,6 @@ public sealed class DotsWriter : IDisposable, IAsyncDisposable
         _stream = stream;
         Header = header;
         _leaveOpen = leaveOpen;
-        _buffer.Write("dots"u8);
-        Leb128(header.Version.Major);
-        Leb128(header.Version.Minor);
-        Leb128(header.Version.Update);
-        Leb128(header.Columns);
-        Leb128(header.Rows);
-        Leb128(header.FrameRate);
     }
 
     /// <summary>The header of the stream.</summary>
@@ -53,7 +50,7 @@ public sealed class DotsWriter : IDisposable, IAsyncDisposable
     {
         DotsWriter writer = new(stream, header, leaveOpen);
 
-        writer.Flush();
+        writer.Encode(header, false, default).GetAwaiter().GetResult();
         return writer;
     }
 
@@ -70,40 +67,38 @@ public sealed class DotsWriter : IDisposable, IAsyncDisposable
     {
         DotsWriter writer = new(stream, header, leaveOpen);
 
-        await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+        await writer.Encode(header, true, cancellationToken).ConfigureAwait(false);
         return writer;
     }
 
-    /// <summary>Writes a frame.</summary>
-    /// <param name="frame">The frame.</param>
-    /// <exception cref="ArgumentException">The frame would make the stream
+    /// <summary>Writes an event. In a frame come a <see cref="Clear"/>, if
+    /// any, its runs, then an
+    /// <see cref="EndOfFrame"/>.</summary>
+    /// <param name="item">The event.</param>
+    /// <exception cref="ArgumentException">The run would make the stream
     /// ill-formed. Nothing is written, and the writer stays usable.</exception>
-    public void Write(Frame frame)
-    {
-        Encode(frame);
-        Flush();
-    }
+    /// <exception cref="InvalidOperationException">The event is out of
+    /// order. Nothing is written, and the writer stays usable.</exception>
+    public void Write(Event item) => Encode(item, false, default).GetAwaiter().GetResult();
 
-    /// <summary>Writes a frame.</summary>
-    /// <param name="frame">The frame.</param>
+    /// <summary>Writes an event, as <see cref="Write"/> does.</summary>
+    /// <param name="item">The event.</param>
     /// <param name="cancellationToken">Cancels the writing.</param>
     /// <returns>The writing.</returns>
-    /// <exception cref="ArgumentException">The frame would make the stream
+    /// <exception cref="ArgumentException">The run would make the stream
     /// ill-formed. Nothing is written, and the writer stays usable.</exception>
-    public ValueTask WriteAsync(Frame frame, CancellationToken cancellationToken = default)
-    {
-        Encode(frame);
-        return FlushAsync(cancellationToken);
-    }
+    /// <exception cref="InvalidOperationException">The event is out of
+    /// order. Nothing is written, and the writer stays usable.</exception>
+    public ValueTask WriteAsync(Event item, CancellationToken cancellationToken = default) =>
+        Encode(item, true, cancellationToken);
 
     /// <summary>Writes <c>end-of-stream</c> and flushes the stream. Nothing
     /// can be written after it.</summary>
+    /// <exception cref="InvalidOperationException">The last frame has no
+    /// <see cref="EndOfFrame"/>.</exception>
     public void Complete()
     {
-        Ready();
-        Octet(0xFF);
-        _completed = true;
-        Flush();
+        EncodeEnd(false, default).GetAwaiter().GetResult();
         _stream.Flush();
     }
 
@@ -111,12 +106,11 @@ public sealed class DotsWriter : IDisposable, IAsyncDisposable
     /// can be written after it.</summary>
     /// <param name="cancellationToken">Cancels the writing.</param>
     /// <returns>The writing.</returns>
+    /// <exception cref="InvalidOperationException">The last frame has no
+    /// <see cref="EndOfFrame"/>.</exception>
     public async ValueTask CompleteAsync(CancellationToken cancellationToken = default)
     {
-        Ready();
-        Octet(0xFF);
-        _completed = true;
-        await FlushAsync(cancellationToken).ConfigureAwait(false);
+        await EncodeEnd(true, cancellationToken).ConfigureAwait(false);
         await _stream.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -156,61 +150,99 @@ public sealed class DotsWriter : IDisposable, IAsyncDisposable
         }
     }
 
-    private void Encode(Frame frame)
+    // One code for both ways of writing: without `async`, each step below
+    // is complete when it returns.
+
+    private async ValueTask Encode(Header header, bool async, CancellationToken cancellationToken)
+    {
+        foreach (char letter in "dots")
+        {
+            await Put((byte)letter, async, cancellationToken).ConfigureAwait(false);
+        }
+        await Leb128(header.Version.Major, async, cancellationToken).ConfigureAwait(false);
+        await Leb128(header.Version.Minor, async, cancellationToken).ConfigureAwait(false);
+        await Leb128(header.Version.Update, async, cancellationToken).ConfigureAwait(false);
+        await Leb128(header.Columns, async, cancellationToken).ConfigureAwait(false);
+        await Leb128(header.Rows, async, cancellationToken).ConfigureAwait(false);
+        await Leb128(header.FrameRate, async, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async ValueTask Encode(Event item, bool async, CancellationToken cancellationToken)
+    {
+        Accept(item);
+
+        _broken = true; // unless all is written
+        switch (item)
+        {
+            case Clear:
+                await Put(0x01, async, cancellationToken).ConfigureAwait(false);
+                break;
+            case Run run:
+                ImmutableArray<byte> blocks = Rules.Blocks(run);
+
+                await StartRun(run.Position, blocks.Length, async, cancellationToken).ConfigureAwait(false);
+                foreach (byte block in blocks)
+                {
+                    await Put(block, async, cancellationToken).ConfigureAwait(false);
+                }
+                break;
+            case EndOfFrame:
+                await Put(0xFE, async, cancellationToken).ConfigureAwait(false);
+                break;
+        }
+        _broken = false;
+    }
+
+    private async ValueTask EncodeEnd(bool async, CancellationToken cancellationToken)
     {
         Ready();
-        Rules.CheckFrame(Header, frame);
-        if (frame.Clear)
+        if (_inFrame)
         {
-            Octet(0x01);
+            throw new InvalidOperationException("The last frame has no EndOfFrame.");
         }
-        foreach (Run run in Rules.Runs(frame.Runs))
+        _completed = true;
+        await Put(0xFF, async, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Checks an event.</summary>
+    private void Accept(Event item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        Ready();
+        if (item is Clear && _inFrame)
         {
-            ReadOnlySpan<byte> blocks = Rules.Blocks(run);
-
-            StartRun(run.Position, (ulong)blocks.Length);
-            _buffer.Write(blocks);
+            throw new InvalidOperationException("A Clear comes first in its frame.");
         }
-        Octet(0xFE);
+        Rules.CheckEvent(Header, item);
+        _inFrame = item is not EndOfFrame;
     }
 
-    private void StartRun(Position position, ulong count)
+    private async ValueTask StartRun(Position position, int count, bool async, CancellationToken cancellationToken)
     {
-        Octet(0x02);
-        Leb128(position.X);
-        Leb128(position.Y);
-        Leb128(count);
+        await Put(0x02, async, cancellationToken).ConfigureAwait(false);
+        await Leb128(position.X, async, cancellationToken).ConfigureAwait(false);
+        await Leb128(position.Y, async, cancellationToken).ConfigureAwait(false);
+        await Leb128((ulong)count, async, cancellationToken).ConfigureAwait(false);
     }
 
-    private void Octet(byte octet)
-    {
-        _buffer.GetSpan(1)[0] = octet;
-        _buffer.Advance(1);
-    }
-
-    private void Leb128(ulong value)
+    private async ValueTask Leb128(ulong value, bool async, CancellationToken cancellationToken)
     {
         while (value > 0x7F)
         {
-            Octet((byte)(value | 0x80));
+            await Put((byte)(value | 0x80), async, cancellationToken).ConfigureAwait(false);
             value >>= 7;
         }
-        Octet((byte)value);
+        await Put((byte)value, async, cancellationToken).ConfigureAwait(false);
     }
 
-    private void Flush()
+    private ValueTask Put(byte octet, bool async, CancellationToken cancellationToken)
     {
-        _broken = true;
-        _stream.Write(_buffer.WrittenSpan);
-        _buffer.ResetWrittenCount();
-        _broken = false;
-    }
-
-    private async ValueTask FlushAsync(CancellationToken cancellationToken)
-    {
-        _broken = true;
-        await _stream.WriteAsync(_buffer.WrittenMemory, cancellationToken).ConfigureAwait(false);
-        _buffer.ResetWrittenCount();
-        _broken = false;
+        if (async)
+        {
+            _octet[0] = octet;
+            return _stream.WriteAsync(_octet, cancellationToken);
+        }
+        _stream.WriteByte(octet);
+        return ValueTask.CompletedTask;
     }
 }

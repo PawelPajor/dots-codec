@@ -41,7 +41,17 @@ Copyright (c) 2026 Pawel Pajor
     when its turn comes.
   - `dtan`: a text that starts with U+FEFF keeps it when read.
 
-## cpp23/0.3.1 (unreleased)
+- csharp
+
+  - `ReadEvents` and `ReadEventsAsync` replace `ReadFrames` and
+    `ReadFramesAsync`: they give one event at a time, a `Clear`, a run or an
+    `EndOfFrame`, and the reader holds one run at most. `Frame` is removed.
+  - `Composer.Apply` and the writers take an event, and check each run when
+    its turn comes.
+  - The readers and writers use their `Stream` one octet at a time, without
+    buffers of their own. A reader takes nothing after end-of-stream.
+
+## cpp23/0.3.2 (unreleased)
 
 - `decoder::feed` takes one octet, not a span, and returns the frame
   that ends at it; `fed` is removed.

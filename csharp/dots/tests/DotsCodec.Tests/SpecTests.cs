@@ -19,7 +19,6 @@ public enum Mode
 {
     Sync,
     Async,
-    OneOctetAtATime,
 }
 
 /// <summary>The validation suite and the examples of the specification.</summary>
@@ -42,13 +41,13 @@ public class SpecTests
     {
         string path = Path.Combine(Spec, "dots/validation-suite/accept", name);
         TomlTable header = (TomlTable)Meta(path)["header"];
-        (Header read, List<Frame> frames) = await ReadAll(File.ReadAllBytes(path + ".dots"), mode);
+        (Header read, List<Event> events) = await ReadAll(File.ReadAllBytes(path + ".dots"), mode);
 
         Assert.Equal((string)header["dots-version"], read.Version.ToString());
         Assert.Equal((ulong)(long)header["columns"], read.Columns);
         Assert.Equal((ulong)(long)header["rows"], read.Rows);
         Assert.Equal(ulong.Parse((string)header["frame-rate"]), read.FrameRate);
-        Assert.Equal(Normal(File.ReadAllText(path + ".surface", Encoding.UTF8)), Surface(read, frames));
+        Assert.Equal(Normal(File.ReadAllText(path + ".surface", Encoding.UTF8)), Surface(read, events));
     }
 
     [Theory]
@@ -68,50 +67,51 @@ public class SpecTests
     [MemberData(nameof(Streams))]
     public async Task RoundTrip(string path)
     {
-        (Header header, List<Frame> frames) = await ReadAll(File.ReadAllBytes(path), Mode.Sync);
+        (Header header, List<Event> events) = await ReadAll(File.ReadAllBytes(path), Mode.Sync);
         MemoryStream output = new();
 
         using (DotsWriter writer = DotsWriter.Create(output, header, leaveOpen: true))
         {
-            foreach (Frame frame in frames)
+            foreach (Event item in events)
             {
-                writer.Write(frame);
+                writer.Write(item);
             }
             writer.Complete();
         }
 
-        (Header again, List<Frame> framesAgain) = await ReadAll(output.ToArray(), Mode.Sync);
+        (Header again, List<Event> eventsAgain) = await ReadAll(output.ToArray(), Mode.Sync);
 
         Assert.Equal(header, again);
-        Assert.Equal(frames.Select(Show), framesAgain.Select(Show));
+        Assert.Equal(events.Select(Show), eventsAgain.Select(Show));
     }
 
-    internal static async Task<(Header, List<Frame>)> ReadAll(byte[] bytes, Mode mode)
+    internal static async Task<(Header, List<Event>)> ReadAll(byte[] bytes, Mode mode)
     {
-        List<Frame> frames = [];
+        List<Event> events = [];
 
         if (mode == Mode.Async)
         {
             await using DotsReader reader = await DotsReader.OpenAsync(new MemoryStream(bytes));
 
-            await foreach (Frame frame in reader.ReadFramesAsync())
+            await foreach (Event item in reader.ReadEventsAsync())
             {
-                frames.Add(frame);
+                events.Add(item);
             }
-            return (reader.Header, frames);
+            return (reader.Header, events);
         }
 
-        Stream stream = mode == Mode.Sync ? new MemoryStream(bytes) : new OneOctetStream(bytes);
-        using DotsReader syncReader = DotsReader.Open(stream);
+        using DotsReader syncReader = DotsReader.Open(new MemoryStream(bytes));
 
-        frames.AddRange(syncReader.ReadFrames());
-        return (syncReader.Header, frames);
+        events.AddRange(syncReader.ReadEvents());
+        return (syncReader.Header, events);
     }
 
-    /// <summary>A frame as text, since records compare arrays by reference.</summary>
-    internal static string Show(Frame frame) =>
-        $"{frame.Clear} "
-        + string.Join(" ", frame.Runs.Select(run => $"{run.Position}:{Convert.ToHexString(run.Blocks.AsSpan())}"));
+    /// <summary>An event as text, since records compare arrays by reference.</summary>
+    internal static string Show(Event item) => item switch
+    {
+        Run run => $"Blocks ({run.Position.X}, {run.Position.Y}): {Convert.ToHexString(run.Blocks.AsSpan())}",
+        _ => item.GetType().Name,
+    };
 
     private static TheoryData<string, Mode> Cases(string kind)
     {
@@ -138,14 +138,18 @@ public class SpecTests
             .ToUpperInvariant();
 
     /// <summary>The surface of every frame, as the <c>.surface</c> files hold it.</summary>
-    private static string Surface(Header header, List<Frame> frames)
+    private static string Surface(Header header, List<Event> events)
     {
         Composer composer = new(header);
         StringBuilder surface = new();
 
-        foreach (Frame frame in frames)
+        foreach (Event item in events)
         {
-            composer.Apply(frame);
+            composer.Apply(item);
+            if (item is not EndOfFrame)
+            {
+                continue;
+            }
             for (ulong y = 0; y < header.Rows; ++y)
             {
                 for (ulong x = 0; x < header.Columns; ++x)
@@ -175,10 +179,4 @@ public class SpecTests
 
     /// <summary>U+2800 and U+0020 both stand for an empty cell.</summary>
     private static string Normal(string surface) => surface.Replace(' ', '⠀');
-
-    /// <summary>A stream that gives one octet per read.</summary>
-    private sealed class OneOctetStream(byte[] bytes) : MemoryStream(bytes)
-    {
-        public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(1, buffer.Length)]);
-    }
 }

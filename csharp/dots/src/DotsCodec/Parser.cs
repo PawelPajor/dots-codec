@@ -2,22 +2,12 @@
 // Copyright (c) 2026 Pawel Pajor
 
 using System;
-using System.Buffers;
-using System.Collections.Immutable;
+using System.Collections.Generic;
 
 namespace Dots;
 
-/// <summary>What a call of <see cref="Parser.Parse"/> completed.</summary>
-internal enum ParseEvent
-{
-    None,
-    Header,
-    Frame,
-    End,
-}
-
-/// <summary>Checks a stream octet by octet, in pieces of any size, and
-/// builds its header and frames.</summary>
+/// <summary>Checks a stream octet by octet, and builds its header and
+/// events. It holds one run at most.</summary>
 internal sealed class Parser
 {
     private enum State
@@ -40,8 +30,10 @@ internal sealed class Parser
 
     private static ReadOnlySpan<byte> Fourcc => "dots"u8;
 
-    private readonly ArrayBufferWriter<byte> _data = new();
-    private readonly ImmutableArray<Run>.Builder _runs = ImmutableArray.CreateBuilder<Run>();
+    private static readonly Clear Clear = new();
+    private static readonly EndOfFrame EndOfFrame = new();
+
+    private readonly List<byte> _data = []; // of the run being read
     private State _state = State.Fourcc;
     private long _offset;
     private int _fourccIndex;
@@ -50,72 +42,37 @@ internal sealed class Parser
     private ulong _update;
     private ulong _columns;
     private ulong _rows;
-    private bool _clear;
     private ulong _x;
     private ulong _y;
     private ulong _dataLeft;
     private ulong _cellsLeft;
 
-    /// <summary>The header, once <see cref="ParseEvent.Header"/> was returned.</summary>
+    /// <summary>The header, once read.</summary>
     public Header? Header { get; private set; }
 
-    /// <summary>The frame of the last <see cref="ParseEvent.Frame"/>.</summary>
-    public Frame? Frame { get; private set; }
+    /// <summary>Whether <c>end-of-stream</c> was read.</summary>
+    public bool Ended => _state == State.Ended;
 
-    /// <summary>Parses <paramref name="data"/> up to the first event it
-    /// completes.</summary>
-    /// <param name="data">The next octets of the stream.</param>
-    /// <param name="consumed">How many of them were parsed.</param>
-    /// <returns>The event, or <see cref="ParseEvent.None"/> once all of
-    /// <paramref name="data"/> is parsed.</returns>
+    /// <summary>Parses the next octet of the stream, up to
+    /// <c>end-of-stream</c>.</summary>
+    /// <param name="octet">The octet.</param>
+    /// <returns>The event that ends at it, if any.</returns>
     /// <exception cref="DotsException">The stream is not well-formed.</exception>
-    public ParseEvent Parse(ReadOnlySpan<byte> data, out int consumed)
+    public Event? Feed(byte octet)
     {
-        int used = 0;
+        Event? result = Octet(octet);
 
-        if (_state == State.Ended)
-        {
-            throw new InvalidOperationException("The stream has ended.");
-        }
-
-        while (used < data.Length)
-        {
-            ParseEvent result;
-
-            if (_state == State.BlockData)
-            {
-                used += TakeBlocks(data[used..]);
-                result = _dataLeft == 0 ? EndRun() : ParseEvent.None;
-            }
-            else
-            {
-                byte octet = data[used];
-
-                ++used;
-                result = Octet(octet);
-                ++_offset;
-            }
-            if (result != ParseEvent.None)
-            {
-                consumed = used;
-                return result;
-            }
-        }
-        consumed = used;
-        return ParseEvent.None;
+        ++_offset;
+        return result;
     }
 
-    /// <summary>Ends the stream: no octets follow.</summary>
-    /// <exception cref="DotsException">The stream is truncated.</exception>
-    public void EndOfStream()
-    {
-        if (_state != State.Ended)
-        {
-            throw new DotsException(DotsErrorCode.Truncated, _offset);
-        }
-    }
+    /// <summary>The error of a stream that ends here, before
+    /// <c>end-of-stream</c>.</summary>
+    /// <returns>The error.</returns>
+    public DotsException CutShort() =>
+        new(DotsErrorCode.Truncated, _offset);
 
-    private ParseEvent Octet(byte octet)
+    private Event? Octet(byte octet)
     {
         switch (_state)
         {
@@ -129,32 +86,34 @@ internal sealed class Parser
                 {
                     _state = State.Major;
                 }
-                return ParseEvent.None;
+                return null;
             case State.FrameStart:
                 if (octet == 0xFF)
                 {
                     _state = State.Ended;
-                    return ParseEvent.End;
+                    return null;
                 }
                 _state = State.Runs;
-                _clear = octet == 0x01;
-                if (_clear)
+                if (octet == 0x01)
                 {
-                    return ParseEvent.None;
+                    return Clear;
                 }
                 return Octet(octet);
             case State.Runs:
                 if (octet == 0xFE)
                 {
-                    return EndFrame();
+                    _state = State.FrameStart;
+                    return EndOfFrame;
                 }
                 return StartRun(octet);
+            case State.BlockData:
+                return BlockOctet(octet);
             default:
-                return _leb128.Add(octet, _offset) ? Value(_leb128.Value, _leb128.Offset) : ParseEvent.None;
+                return _leb128.Add(octet, _offset) ? Value(_leb128.Value, _leb128.Offset) : null;
         }
     }
 
-    private ParseEvent Value(ulong value, long offset)
+    private Event? Value(ulong value, long offset)
     {
         switch (_state)
         {
@@ -206,7 +165,7 @@ internal sealed class Parser
                     Version = new DotsVersion(0, _minor, _update),
                 };
                 _state = State.FrameStart;
-                return ParseEvent.Header;
+                break;
             case State.X:
                 if (value >= _columns)
                 {
@@ -233,48 +192,39 @@ internal sealed class Parser
                 _state = State.BlockData;
                 break;
         }
-        return ParseEvent.None;
+        return null;
     }
 
-    private ParseEvent StartRun(byte octet)
+    private Event? StartRun(byte octet)
     {
         if (octet != 0x02)
         {
             throw new DotsException(DotsErrorCode.Malformed, _offset);
         }
         _state = State.X;
-        return ParseEvent.None;
+        return null;
     }
 
-    private int TakeBlocks(ReadOnlySpan<byte> data)
+    private Event? BlockOctet(byte octet)
     {
         if (_cellsLeft == 0)
         {
             throw new DotsException(DotsErrorCode.OutsideGrid, _offset);
         }
-
-        int size = (int)Math.Min((ulong)data.Length, Math.Min(_dataLeft, _cellsLeft));
-
-        _data.Write(data[..size]);
-        _offset += size;
-        _dataLeft -= (ulong)size;
-        _cellsLeft -= (ulong)size;
-        return size;
+        --_cellsLeft;
+        _data.Add(octet);
+        --_dataLeft;
+        return _dataLeft == 0 ? EndRun() : null;
     }
 
-    private ParseEvent EndRun()
+    private Run EndRun()
     {
-        _runs.Add(new Run(new Position(_x, _y), [.. _data.WrittenSpan]));
+        Position position = new(_x, _y);
+        Run run = new(position, [.. _data]);
+
         _state = State.Runs;
-        _data.ResetWrittenCount();
-        return ParseEvent.None;
-    }
-
-    private ParseEvent EndFrame()
-    {
-        Frame = new Frame(_clear, _runs.DrainToImmutable());
-        _state = State.FrameStart;
-        return ParseEvent.Frame;
+        _data.Clear();
+        return run;
     }
 
     /// <summary>Reads a leb128, one octet at a time (INT-1, INT-2).</summary>
