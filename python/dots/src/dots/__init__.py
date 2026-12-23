@@ -7,9 +7,11 @@ from ._composer import Composer
 from ._reader import Decoder, Reader
 from ._types import (
     MAX_VALUE,
+    Clear,
     Code,
+    EndOfFrame,
     Error,
-    Frame,
+    Event,
     Header,
     Position,
     Run,
@@ -19,11 +21,13 @@ from ._writer import Writer
 
 __all__ = [
     "MAX_VALUE",
+    "Clear",
     "Code",
     "Composer",
     "Decoder",
+    "EndOfFrame",
     "Error",
-    "Frame",
+    "Event",
     "Header",
     "Position",
     "Reader",

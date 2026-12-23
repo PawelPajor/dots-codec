@@ -15,29 +15,29 @@ namespace dtan::detail {
 // A leb128 (Section 4.1), octet by octet. A value above MAX_VALUE is known
 // only once the leb128 ends: an octet sequence that never matches has no
 // value (INT-2).
-struct leb128_reader {
+struct leb128_reader_t {
 
-  std::uint64_t value = 0;
-  unsigned shift = 0;
-  bool too_large = false;
+  std::uint64_t value_ = 0;
+  unsigned shift_ = 0;
+  bool too_large_ = false;
 
   constexpr auto put(std::uint8_t octet) -> step {
     const std::uint64_t payload = octet & 0x7F;
 
-    if (shift < 63) {
-      value |= payload << shift;
-    } else if (shift == 63) {
-      too_large = too_large || payload > 1;
-      value |= payload << shift;
+    if (shift_ < 63) {
+      value_ |= payload << shift_;
+    } else if (shift_ == 63) {
+      too_large_ = too_large_ || payload > 1;
+      value_ |= payload << shift_;
     } else {
-      too_large = too_large || payload != 0;
+      too_large_ = too_large_ || payload != 0;
     }
 
     if (octet & 0x80) {
-      shift = shift < 70 ? shift + 7 : shift;
+      shift_ = shift_ < 70 ? shift_ + 7 : shift_;
       return step::more;
     }
-    return shift != 0 && octet == 0 ? step::invalid : step::done;
+    return shift_ != 0 && octet == 0 ? step::invalid : step::done;
   }
 };
 

@@ -8,8 +8,8 @@ from __future__ import annotations
 from types import TracebackType
 from typing import BinaryIO
 
-from ._check import check_frame, check_header
-from ._types import Frame, Header, Position
+from ._check import check_blocks, check_header
+from ._types import Clear, EndOfFrame, Event, Header, Position, Run
 
 
 def _leb128(out: bytearray, value: int) -> None:
@@ -30,11 +30,12 @@ def _run(out: bytearray, position: Position, data: bytes) -> None:
 class Writer:
     """Writes a stream to a binary file object, as a context manager.
 
-    Creating it writes the header, ``write(frame)`` writes a frame, and
+    Creating it writes the header, ``write(event)`` writes an event, and
     ``close()``, or leaving the ``with`` block normally, writes
     end-of-stream. Leaving it by an exception writes nothing more, so the
-    stream stays truncated. A refused call raises :class:`Error` and writes
-    nothing. The file is not closed.
+    stream stays truncated. A header or run that breaks the spec raises
+    :class:`Error`, and a call out of order :class:`ValueError`: a refused
+    call writes nothing, and the writer can go on. The file is not closed.
     """
 
     def __init__(self, file: BinaryIO, header: Header) -> None:
@@ -51,26 +52,40 @@ class Writer:
         self.header = header
         self._file = file
         self._written = 0
+        self._in_frame = False
         self._closed = False
         self._put(out)
 
-    def write(self, frame: Frame) -> None:
-        self._open()
-        check_frame(self.header, frame, self._written)
+    def write(self, event: Event) -> None:
+        """Writes an event. In a frame come a :class:`Clear`, if any, its
+        runs, then an :class:`EndOfFrame`."""
+        if self._closed:
+            raise ValueError("write() after close()")
 
         out = bytearray()
 
-        if frame.clear:
-            out.append(0x01)
-        for run in frame.runs:
-            _run(out, run.position, run.blocks)
-        out.append(0xFE)
+        match event:
+            case Clear():
+                if self._in_frame:
+                    raise ValueError("a Clear inside a frame")
+                out.append(0x01)
+            case Run():
+                check_blocks(self.header, event, self._written)
+                _run(out, event.position, event.blocks)
+            case EndOfFrame():
+                out.append(0xFE)
+            case _:
+                raise TypeError(f"not an event: {event!r}")
         self._put(out)
+        self._in_frame = not isinstance(event, EndOfFrame)
 
     def close(self) -> None:
-        if not self._closed:
-            self._put(b"\xff")
-            self._closed = True
+        if self._closed:
+            return
+        if self._in_frame:
+            raise ValueError("close() inside a frame: no EndOfFrame")
+        self._put(b"\xff")
+        self._closed = True
 
     def __enter__(self) -> Writer:
         return self
@@ -85,10 +100,6 @@ class Writer:
             self.close()
         else:
             self._closed = True
-
-    def _open(self) -> None:
-        if self._closed:
-            raise ValueError("write() after close()")
 
     def _put(self, data: bytes | bytearray) -> None:
         self._file.write(data)

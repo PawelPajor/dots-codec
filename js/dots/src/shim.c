@@ -174,6 +174,10 @@ EXPORT(dots_js_frame_rate) double dots_js_frame_rate(void) {
 }
 EXPORT(dots_js_run_x) double dots_js_run_x(void) { return (double)event.run.x; }
 EXPORT(dots_js_run_y) double dots_js_run_y(void) { return (double)event.run.y; }
+/* Above 2^53, not exact: no run given whole is that long. */
+EXPORT(dots_js_run_count) double dots_js_run_count(void) {
+  return (double)event.run.count;
+}
 EXPORT(dots_js_chunk) const unsigned char *dots_js_chunk(void) {
   return event.chunk.octets;
 }
@@ -181,7 +185,7 @@ EXPORT(dots_js_chunk_size) size_t dots_js_chunk_size(void) {
   return event.chunk.size;
 }
 
-/* Writing, and checking frames for the composer. */
+/* Writing, and checking runs for the composer. */
 
 EXPORT(dots_js_writer_init) void dots_js_writer_init(void) {
   dots_writer_init(&writer);

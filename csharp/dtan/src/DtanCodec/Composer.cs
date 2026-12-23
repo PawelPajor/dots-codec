@@ -6,7 +6,7 @@ using System.Text;
 
 namespace Dtan;
 
-/// <summary>The state of the grid: frames applied in stream order, from
+/// <summary>The state of the grid: events applied in stream order, from
 /// the initial state.</summary>
 public sealed class Composer
 {
@@ -59,31 +59,32 @@ public sealed class Composer
         }
     }
 
-    /// <summary>Applies a frame.</summary>
-    /// <param name="frame">The frame.</param>
-    /// <exception cref="ArgumentException">The frame doesn't fit the grid.
+    /// <summary>Applies an event. At an <see cref="EndOfFrame"/>, the state
+    /// is the one the frame leaves.</summary>
+    /// <param name="item">The event.</param>
+    /// <exception cref="ArgumentException">The run doesn't fit the grid.
     /// The state is unchanged.</exception>
-    public void Apply(Frame frame)
+    public void Apply(Event item)
     {
-        Rules.CheckFrame(Header, frame);
-        if (frame.Clear)
+        Rules.CheckEvent(Header, item);
+        switch (item)
         {
-            Array.Clear(_blocks);
-            Array.Fill(_characters, None);
-        }
-        foreach (BlockRun run in Rules.Runs(frame.Blocks))
-        {
-            Rules.Blocks(run).CopyTo(_blocks.AsSpan(Index(run.Position.X, run.Position.Y)));
-        }
-        foreach (TextRun run in Rules.Runs(frame.Texts))
-        {
-            int index = Index(run.Position.X, run.Position.Y);
+            case Clear:
+                Array.Clear(_blocks);
+                Array.Fill(_characters, None);
+                break;
+            case BlockRun run:
+                Rules.Blocks(run).CopyTo(_blocks, Index(run.Position.X, run.Position.Y));
+                break;
+            case TextRun run:
+                int index = Index(run.Position.X, run.Position.Y);
 
-            foreach (Rune character in run.Text.EnumerateRunes())
-            {
-                _characters[index] = character.Value == 0 ? None : character.Value;
-                ++index;
-            }
+                foreach (Rune character in run.Text.EnumerateRunes())
+                {
+                    _characters[index] = character.Value == 0 ? None : character.Value;
+                    ++index;
+                }
+                break;
         }
     }
 

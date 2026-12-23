@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Pawel Pajor
 
 cmake_minimum_required(VERSION 3.21)
-project(dtan_stream_cpp23 VERSION 0.3.1 LANGUAGES CXX)
+project(dtan_stream_cpp23 VERSION 0.3.2 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 
@@ -52,7 +52,7 @@ if(PROJECT_IS_TOP_LEVEL)
     if(MSVC)
       target_compile_options(${target} PRIVATE /W4 /WX /permissive-)
     else()
-      target_compile_options(${target} PRIVATE -Wall -Wextra -pedantic -Werror)
+      target_compile_options(${target} PRIVATE -Wall -Wextra -Wshadow -pedantic -Werror)
     endif()
   endfunction()
 

@@ -1,6 +1,6 @@
 {
   "name": "dtan-codec",
-  "version": "0.3.0",
+  "version": "0.3.2",
   "description": "A reader and writer of DTAN streams, backed by the c99/dtan port compiled to WebAssembly",
   "license": "MIT OR Apache-2.0",
   "type": "module",

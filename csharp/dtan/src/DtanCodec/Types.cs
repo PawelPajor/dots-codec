@@ -81,25 +81,33 @@ public sealed record Header
 /// <param name="Y">The row.</param>
 public readonly record struct Position(ulong X, ulong Y);
 
+/// <summary>A part of a frame, in stream order: a <see cref="Clear"/>, if
+/// the frame has one, then each run, then an <see cref="EndOfFrame"/>.</summary>
+public abstract record Event
+{
+    private protected Event()
+    {
+    }
+}
+
+/// <summary>A clear: the frame it begins starts from the initial state.</summary>
+public sealed record Clear : Event;
+
 /// <summary>A run of the block layer: one block per octet, from
 /// <paramref name="Position"/> to the right.</summary>
 /// <param name="Position">The cell of the first block.</param>
 /// <param name="Blocks">The blocks.</param>
-public sealed record BlockRun(Position Position, ImmutableArray<byte> Blocks);
+public sealed record BlockRun(Position Position, ImmutableArray<byte> Blocks) : Event;
 
 /// <summary>A run of the text layer: one character per Unicode scalar
 /// value, from <paramref name="Position"/> to the right. U+0000 removes
 /// the character of its cell.</summary>
 /// <param name="Position">The cell of the first character.</param>
 /// <param name="Text">The characters.</param>
-public sealed record TextRun(Position Position, string Text);
+public sealed record TextRun(Position Position, string Text) : Event;
 
-/// <summary>A frame: an optional clear, then its block runs, then its
-/// text runs, in stream order.</summary>
-/// <param name="Clear">Whether the frame starts from the initial state.</param>
-/// <param name="Blocks">The runs of the block layer.</param>
-/// <param name="Texts">The runs of the text layer.</param>
-public sealed record Frame(bool Clear, ImmutableArray<BlockRun> Blocks, ImmutableArray<TextRun> Texts);
+/// <summary>The end of a frame.</summary>
+public sealed record EndOfFrame : Event;
 
 /// <summary>The content of a cell.</summary>
 /// <param name="Character">Its character, or <see langword="null"/> if it has none.</param>

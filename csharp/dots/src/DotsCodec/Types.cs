@@ -80,13 +80,23 @@ public sealed record Header
 /// <param name="Y">The row.</param>
 public readonly record struct Position(ulong X, ulong Y);
 
+/// <summary>A part of a frame, in stream order: a <see cref="Clear"/>, if
+/// the frame has one, then each run, then an <see cref="EndOfFrame"/>.</summary>
+public abstract record Event
+{
+    private protected Event()
+    {
+    }
+}
+
+/// <summary>A clear: the frame it begins starts from the initial state.</summary>
+public sealed record Clear : Event;
+
 /// <summary>A run: one block per octet, from <paramref name="Position"/>
 /// to the right.</summary>
 /// <param name="Position">The cell of the first block.</param>
 /// <param name="Blocks">The blocks.</param>
-public sealed record Run(Position Position, ImmutableArray<byte> Blocks);
+public sealed record Run(Position Position, ImmutableArray<byte> Blocks) : Event;
 
-/// <summary>A frame: an optional clear, then its runs, in stream order.</summary>
-/// <param name="Clear">Whether the frame starts from the initial state.</param>
-/// <param name="Runs">The runs.</param>
-public sealed record Frame(bool Clear, ImmutableArray<Run> Runs);
+/// <summary>The end of a frame.</summary>
+public sealed record EndOfFrame : Event;

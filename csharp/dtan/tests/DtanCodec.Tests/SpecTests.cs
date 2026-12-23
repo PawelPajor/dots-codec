@@ -7,20 +7,11 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
-using System.Threading.Tasks;
 using Tomlyn;
 using Tomlyn.Model;
 using Xunit;
 
 namespace Dtan.Tests;
-
-/// <summary>How a test hands the stream to the reader.</summary>
-public enum Mode
-{
-    Sync,
-    Async,
-    OneOctetAtATime,
-}
 
 /// <summary>The validation suite and the examples of the specification.</summary>
 public class SpecTests
@@ -29,36 +20,36 @@ public class SpecTests
         .GetCustomAttributes<AssemblyMetadataAttribute>()
         .Single(attribute => attribute.Key == "Spec").Value!;
 
-    public static TheoryData<string, Mode> Accept => Cases("accept");
+    public static TheoryData<string> Accept => Cases("accept");
 
-    public static TheoryData<string, Mode> Reject => Cases("reject");
+    public static TheoryData<string> Reject => Cases("reject");
 
     public static TheoryData<string> Streams => new(
         Names("dtan/validation-suite/accept").Concat(Names("dtan/examples")));
 
     [Theory]
     [MemberData(nameof(Accept))]
-    public async Task AcceptCase(string name, Mode mode)
+    public void AcceptCase(string name)
     {
         string path = Path.Combine(Spec, "dtan/validation-suite/accept", name);
         TomlTable header = (TomlTable)Meta(path)["header"];
-        (Header read, List<Frame> frames) = await ReadAll(File.ReadAllBytes(path + ".dtan"), mode);
+        (Header read, List<Event> events) = ReadAll(File.ReadAllBytes(path + ".dtan"));
 
         Assert.Equal((string)header["dtan-version"], read.Version.ToString());
         Assert.Equal((ulong)(long)header["columns"], read.Columns);
         Assert.Equal((ulong)(long)header["rows"], read.Rows);
         Assert.Equal(ulong.Parse((string)header["frame-rate"]), read.FrameRate);
-        Assert.Equal(Normal(File.ReadAllText(path + ".surface", Encoding.UTF8)), Surface(read, frames));
+        Assert.Equal(Normal(File.ReadAllText(path + ".surface", Encoding.UTF8)), Surface(read, events));
     }
 
     [Theory]
     [MemberData(nameof(Reject))]
-    public async Task RejectCase(string name, Mode mode)
+    public void RejectCase(string name)
     {
         string path = Path.Combine(Spec, "dtan/validation-suite/reject", name);
         TomlTable meta = Meta(path);
-        DtanException error = await Assert.ThrowsAsync<DtanException>(
-            () => ReadAll(File.ReadAllBytes(path + ".dtan"), mode));
+        DtanException error = Assert.Throws<DtanException>(
+            () => ReadAll(File.ReadAllBytes(path + ".dtan")));
 
         Assert.Equal((string)meta["code"], Snake(error.Code));
         Assert.Equal((long)meta["offset"], error.Offset);
@@ -66,68 +57,43 @@ public class SpecTests
 
     [Theory]
     [MemberData(nameof(Streams))]
-    public async Task RoundTrip(string path)
+    public void RoundTrip(string path)
     {
-        (Header header, List<Frame> frames) = await ReadAll(File.ReadAllBytes(path), Mode.Sync);
+        (Header header, List<Event> events) = ReadAll(File.ReadAllBytes(path));
         MemoryStream output = new();
 
         using (DtanWriter writer = DtanWriter.Create(output, header, leaveOpen: true))
         {
-            foreach (Frame frame in frames)
+            foreach (Event item in events)
             {
-                writer.Write(frame);
+                writer.Write(item);
             }
             writer.Complete();
         }
 
-        (Header again, List<Frame> framesAgain) = await ReadAll(output.ToArray(), Mode.Sync);
+        (Header again, List<Event> eventsAgain) = ReadAll(output.ToArray());
 
         Assert.Equal(header, again);
-        Assert.Equal(frames.Select(Show), framesAgain.Select(Show));
+        Assert.Equal(events.Select(Show), eventsAgain.Select(Show));
     }
 
-    internal static async Task<(Header, List<Frame>)> ReadAll(byte[] bytes, Mode mode)
+    internal static (Header, List<Event>) ReadAll(byte[] bytes)
     {
-        List<Frame> frames = [];
+        using DtanReader reader = DtanReader.Open(new MemoryStream(bytes));
 
-        if (mode == Mode.Async)
-        {
-            await using DtanReader reader = await DtanReader.OpenAsync(new MemoryStream(bytes));
-
-            await foreach (Frame frame in reader.ReadFramesAsync())
-            {
-                frames.Add(frame);
-            }
-            return (reader.Header, frames);
-        }
-
-        Stream stream = mode == Mode.Sync ? new MemoryStream(bytes) : new OneOctetStream(bytes);
-        using DtanReader syncReader = DtanReader.Open(stream);
-
-        frames.AddRange(syncReader.ReadFrames());
-        return (syncReader.Header, frames);
+        return (reader.Header, [.. reader.ReadEvents()]);
     }
 
-    /// <summary>A frame as text, since records compare arrays by reference.</summary>
-    internal static string Show(Frame frame) =>
-        $"{frame.Clear} "
-        + string.Join(" ", frame.Blocks.Select(run => $"{run.Position}:{Convert.ToHexString(run.Blocks.AsSpan())}"))
-        + " | "
-        + string.Join(" ", frame.Texts.Select(run => $"{run.Position}:{Convert.ToHexString(Encoding.UTF8.GetBytes(run.Text))}"));
-
-    private static TheoryData<string, Mode> Cases(string kind)
+    /// <summary>An event as text, since records compare arrays by reference.</summary>
+    internal static string Show(Event item) => item switch
     {
-        TheoryData<string, Mode> data = [];
+        BlockRun run => $"Blocks ({run.Position.X}, {run.Position.Y}): {Convert.ToHexString(run.Blocks.AsSpan())}",
+        TextRun run => $"Text ({run.Position.X}, {run.Position.Y}): {Convert.ToHexString(Encoding.UTF8.GetBytes(run.Text))}",
+        _ => item.GetType().Name,
+    };
 
-        foreach (string path in Names("dtan/validation-suite/" + kind))
-        {
-            foreach (Mode mode in Enum.GetValues<Mode>())
-            {
-                data.Add(Path.GetFileNameWithoutExtension(path), mode);
-            }
-        }
-        return data;
-    }
+    private static TheoryData<string> Cases(string kind) =>
+        new(Names("dtan/validation-suite/" + kind).Select(path => Path.GetFileNameWithoutExtension(path)));
 
     private static IEnumerable<string> Names(string directory) =>
         Directory.GetFiles(Path.Combine(Spec, directory), "*.dtan").Order(StringComparer.Ordinal);
@@ -140,14 +106,18 @@ public class SpecTests
             .ToUpperInvariant();
 
     /// <summary>The surface of every frame, as the <c>.surface</c> files hold it.</summary>
-    private static string Surface(Header header, List<Frame> frames)
+    private static string Surface(Header header, List<Event> events)
     {
         Composer composer = new(header);
         StringBuilder surface = new();
 
-        foreach (Frame frame in frames)
+        foreach (Event item in events)
         {
-            composer.Apply(frame);
+            composer.Apply(item);
+            if (item is not EndOfFrame)
+            {
+                continue;
+            }
             for (ulong y = 0; y < header.Rows; ++y)
             {
                 for (ulong x = 0; x < header.Columns; ++x)
@@ -179,10 +149,4 @@ public class SpecTests
 
     /// <summary>U+2800 and U+0020 both stand for an empty cell.</summary>
     private static string Normal(string surface) => surface.Replace(' ', '⠀');
-
-    /// <summary>A stream that gives one octet per read.</summary>
-    private sealed class OneOctetStream(byte[] bytes) : MemoryStream(bytes)
-    {
-        public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(1, buffer.Length)]);
-    }
 }

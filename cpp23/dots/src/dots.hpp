@@ -4,9 +4,10 @@
 /// @file dots.hpp
 /// Reader and writer of DOTS streams, in C++23.
 ///
-/// The unit is a frame. A decoder reads frames, one at a time, from octets
-/// fed to it one by one, an encoder writes frames to an output
-/// iterator, and a composer applies frames to the state of the grid.
+/// A decoder reads a stream from octets fed to it one by one, and gives it
+/// event by event: a clear, a run, the end of a frame. A composer applies the
+/// events to the state of the grid. An encoder writes frames to an output
+/// iterator.
 /// Nothing throws: every failure is an error, in a std::expected. Names in
 /// dots::detail are not part of the interface, and may change at any time.
 
@@ -26,8 +27,9 @@
  * [DOTS](https://github.com/PawelPajor/dots-stream) streams in one
  * header, dots.hpp: standard library only.
  *
- * A dots::decoder reads frames, one at a time, a dots::encoder writes
- * them, and a dots::composer applies them to the state of the grid.
+ * A dots::decoder_t reads a stream event by event, one run at a time, a
+ * dots::composer_t applies the events to the state of the grid, and a
+ * dots::encoder_t writes frames.
  *
  * Examples:
  *
@@ -51,5 +53,6 @@
 #include "decoder.hpp"
 #include "encoder.hpp"
 #include "error.hpp"
+#include "event.hpp"
 #include "frame.hpp"
 #include "header.hpp"

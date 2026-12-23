@@ -6,8 +6,8 @@
 from __future__ import annotations
 
 import enum
-from dataclasses import dataclass, field
-from typing import NamedTuple
+from dataclasses import dataclass
+from typing import NamedTuple, TypeAlias
 
 MAX_VALUE = 2**64 - 1
 """The largest value a stream allows."""
@@ -71,8 +71,15 @@ class Run:
 
 
 @dataclass(frozen=True, slots=True)
-class Frame:
-    """A frame as it is in the stream: sparse."""
+class Clear:
+    """A clear: the frame it begins starts from the initial state."""
 
-    clear: bool = False
-    runs: list[Run] = field(default_factory=list)
+
+@dataclass(frozen=True, slots=True)
+class EndOfFrame:
+    """The end of a frame."""
+
+
+Event: TypeAlias = Clear | Run | EndOfFrame
+"""A part of a frame, in stream order: a clear, if the frame has one, then
+each run, then the end of the frame."""

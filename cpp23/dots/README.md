@@ -8,23 +8,23 @@ Copyright (c) 2026 Pawel Pajor
 C++23 port of DOTS: a single header, `dots.hpp`, standard library only, written from the specification.
 It needs `std::expected`: GCC 13, or Clang 19 with libstdc++, or later.
 
-The unit is a frame. A `decoder` reads frames one at a time, an
-`encoder` writes them, and a `composer` applies them to the state of
-the grid. Nothing throws: every failure is a `dots::error` in a
-`std::expected`.
+A `decoder_t` reads a stream event by event: a clear, a run, the end of a
+frame. It holds one run at most, never a frame. A `composer_t` applies the
+events to the state of the grid. An `encoder_t` writes frames. Nothing
+throws: every failure is a `dots::error_t` in a `std::expected`.
 
 ## Reading
 
 ```cpp
-dots::decoder decoder;
+dots::decoder_t decoder;
 
 for (std::byte octet : ...) { // from a file, a socket, memory
-  auto completed = decoder.feed(octet);
+  auto event = decoder.feed(octet);
 
-  if (!completed) {
-    // completed.error(): its code and offset
-  } else if (*completed) {
-    // **completed: the frame that ended at this octet
+  if (!event) {
+    // event.error(): its code and offset
+  } else if (*event) {
+    // **event: the clear, run or end_of_frame_t that ended at this octet
   }
 }
 
@@ -32,12 +32,12 @@ auto end = decoder.finish(); // TRUNCATED if the stream has not ended
 ```
 
 `decoder.stream_header()` holds the header once it is read. To show
-the frames, apply each to a composer:
+the frames, apply each event to a composer:
 
 ```cpp
-auto composer = dots::composer::create(*decoder.stream_header());
+auto composer = dots::composer_t::create(*decoder.stream_header());
 
-composer->apply(frame);
+composer->apply(event); // at an end_of_frame_t, the frame is complete
 composer->blocks(); // that of cell (x, y) at y * columns + x
 ```
 
@@ -45,16 +45,16 @@ composer->blocks(); // that of cell (x, y) at y * columns + x
 
 ```cpp
 std::vector<std::byte> out;
-dots::encoder encoder;
-const dots::header header = {{0, 3, 0}, {16, 4}, 10};
+dots::encoder_t encoder;
+const dots::header_t header = {{0, 3, 0}, {16, 4}, 10};
 
 encoder.start(header, std::back_inserter(out));
 encoder.put({true, {{{0, 0}, {0x39, 0xFF}}}}, std::back_inserter(out));
 encoder.finish(std::back_inserter(out)); // end-of-stream
 ```
 
-Each call checks its input before writing: a refused call writes
-nothing.
+Each run is checked when its turn comes. If one is refused, the runs
+before it are already written, and the stream cannot go on.
 
 ## Building
 

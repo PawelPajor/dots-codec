@@ -13,22 +13,36 @@ and gives octets.
 import { Composer, Decoder, Encoder } from 'dtan-codec';
 
 const decoder = new Decoder();
-const frames = decoder.feed(bytes);   // in pieces of any size
-decoder.finish();
+let composer;
 
-const composer = new Composer(decoder.header);
-for (const frame of frames) {
-  composer.apply(frame);
-  composer.cell(0, 0);                // { character, block }
+for (const piece of pieces) {         // of any size
+  for (const event of decoder.feed(piece)) {
+    composer ??= new Composer(decoder.header);
+    composer.apply(event);
+    if (event.type === 'endOfFrame') {
+      composer.cell(0, 0);             // { character, block }
+    }
+  }
 }
+decoder.finish();
 
 const encoder = new Encoder();
 out.write(encoder.start({ columns: 16, rows: 4, frameRate: 10 }));
-out.write(encoder.put({ clear: true, blocks: [{ x: 0, y: 0, blocks: [0x35] }] }));
+out.write(encoder.put({ type: 'blockRun', x: 0, y: 0, blocks: [0x35] }));
+out.write(encoder.put({ type: 'endOfFrame' }));
 out.write(encoder.finish());
 ```
 
-A frame is `{ clear, blocks: [{ x, y, blocks }], texts: [{ x, y, text }] }`.
+A stream is read, composed and written event by event. No frame is ever
+held whole. An event is one of:
+
+- `{ type: 'clear' }`, first in its frame, if the frame has one
+- `{ type: 'blockRun', x, y, blocks }`
+- `{ type: 'textRun', x, y, text }`
+- `{ type: 'endOfFrame' }`
+
+Each run is checked when it is applied or written: a refused one changes
+nothing, and the runs before it stay.
 
 ## Errors
 

@@ -175,6 +175,10 @@ EXPORT(dtan_js_frame_rate) double dtan_js_frame_rate(void) {
 EXPORT(dtan_js_run_text) int dtan_js_run_text(void) { return event.run.text; }
 EXPORT(dtan_js_run_x) double dtan_js_run_x(void) { return (double)event.run.x; }
 EXPORT(dtan_js_run_y) double dtan_js_run_y(void) { return (double)event.run.y; }
+/* Above 2^53, not exact: no run given whole is that long. */
+EXPORT(dtan_js_run_count) double dtan_js_run_count(void) {
+  return (double)event.run.count;
+}
 EXPORT(dtan_js_chunk) const unsigned char *dtan_js_chunk(void) {
   return event.chunk.octets;
 }
@@ -182,7 +186,7 @@ EXPORT(dtan_js_chunk_size) size_t dtan_js_chunk_size(void) {
   return event.chunk.size;
 }
 
-/* Writing, and checking frames for the composer. */
+/* Writing, and checking runs for the composer. */
 
 EXPORT(dtan_js_writer_init) void dtan_js_writer_init(void) {
   dtan_writer_init(&writer);

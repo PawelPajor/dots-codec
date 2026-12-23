@@ -4,24 +4,21 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Runtime.CompilerServices;
-using System.Threading;
-using System.Threading.Tasks;
 
 namespace Dtan;
 
-/// <summary>Reads a stream: its header, then its frames, one at a time.</summary>
+/// <summary>Reads a stream: its header, then its events, one at a time.</summary>
 /// <remarks>Every stream that is not well-formed throws a
-/// <see cref="DtanException"/>. Octets after <c>end-of-stream</c> are
-/// ignored, but may have been read from the <see cref="Stream"/>.</remarks>
-public sealed class DtanReader : IDisposable, IAsyncDisposable
+/// <see cref="DtanException"/>. The reader takes one octet at a time from the
+/// <see cref="Stream"/>, none after <c>end-of-stream</c>, and buffers
+/// nothing: it holds one run at most. A stream that is slow to read by
+/// octets, such as a network one, goes in a <see cref="BufferedStream"/>;
+/// a <see cref="FileStream"/> needs none.</remarks>
+public sealed class DtanReader : IDisposable
 {
     private readonly Parser _parser = new();
-    private readonly byte[] _buffer = new byte[16384];
     private readonly Stream _stream;
     private readonly bool _leaveOpen;
-    private int _start;
-    private int _end;
     private bool _read;
     private bool _disposed;
 
@@ -47,7 +44,10 @@ public sealed class DtanReader : IDisposable, IAsyncDisposable
 
         try
         {
-            reader.Next();
+            while (reader._parser.Header is null)
+            {
+                reader.Next();
+            }
         }
         catch
         {
@@ -57,51 +57,20 @@ public sealed class DtanReader : IDisposable, IAsyncDisposable
         return reader;
     }
 
-    /// <summary>Creates a reader and reads the header.</summary>
-    /// <param name="stream">The stream to read.</param>
-    /// <param name="leaveOpen">Whether disposing the reader leaves
-    /// <paramref name="stream"/> open.</param>
-    /// <param name="cancellationToken">Cancels the reading.</param>
-    /// <returns>The reader.</returns>
-    /// <exception cref="DtanException">The header is not well-formed.</exception>
-    public static async Task<DtanReader> OpenAsync(
-        Stream stream, bool leaveOpen = false, CancellationToken cancellationToken = default)
-    {
-        DtanReader reader = new(stream, leaveOpen);
-
-        try
-        {
-            await reader.NextAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch
-        {
-            await reader.DisposeAsync().ConfigureAwait(false);
-            throw;
-        }
-        return reader;
-    }
-
-    /// <summary>Reads the frames, up to <c>end-of-stream</c>. They can be
+    /// <summary>Reads the events, up to <c>end-of-stream</c>. They can be
     /// gone through once.</summary>
-    /// <returns>The frames.</returns>
-    /// <exception cref="InvalidOperationException">The frames were already
+    /// <returns>The events.</returns>
+    /// <exception cref="InvalidOperationException">The events were already
     /// asked for.</exception>
-    public IEnumerable<Frame> ReadFrames()
+    public IEnumerable<Event> ReadEvents()
     {
-        Claim();
-        return Frames();
-    }
-
-    /// <summary>Reads the frames, up to <c>end-of-stream</c>. They can be
-    /// gone through once.</summary>
-    /// <param name="cancellationToken">Cancels the reading.</param>
-    /// <returns>The frames.</returns>
-    /// <exception cref="InvalidOperationException">The frames were already
-    /// asked for.</exception>
-    public IAsyncEnumerable<Frame> ReadFramesAsync(CancellationToken cancellationToken = default)
-    {
-        Claim();
-        return FramesAsync(cancellationToken);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_read)
+        {
+            throw new InvalidOperationException("The events can be read once.");
+        }
+        _read = true;
+        return Events();
     }
 
     /// <summary>Disposes the reader, and its stream unless it was opened
@@ -115,98 +84,25 @@ public sealed class DtanReader : IDisposable, IAsyncDisposable
         _disposed = true;
     }
 
-    /// <summary>Disposes the reader, and its stream unless it was opened
-    /// with <c>leaveOpen</c>.</summary>
-    /// <returns>The disposal.</returns>
-    public async ValueTask DisposeAsync()
+    private IEnumerable<Event> Events()
     {
-        if (!_disposed && !_leaveOpen)
+        while (!_parser.Ended)
         {
-            await _stream.DisposeAsync().ConfigureAwait(false);
+            if (Next() is Event item)
+            {
+                yield return item;
+            }
         }
-        _disposed = true;
     }
 
-    private void Claim()
+    /// <summary>Reads an octet.</summary>
+    /// <returns>The event that ends at it, if any.</returns>
+    private Event? Next()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_read)
-        {
-            throw new InvalidOperationException("The frames can be read once.");
-        }
-        _read = true;
-    }
 
-    private IEnumerable<Frame> Frames()
-    {
-        while (Next() == ParseEvent.Frame)
-        {
-            yield return _parser.Frame!;
-        }
-    }
+        int octet = _stream.ReadByte();
 
-    private async IAsyncEnumerable<Frame> FramesAsync(
-        [EnumeratorCancellation] CancellationToken cancellationToken)
-    {
-        while (await NextAsync(cancellationToken).ConfigureAwait(false) == ParseEvent.Frame)
-        {
-            yield return _parser.Frame!;
-        }
-    }
-
-    private ParseEvent Next()
-    {
-        while (true)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_start == _end)
-            {
-                _start = 0;
-                _end = _stream.Read(_buffer);
-                if (_end == 0)
-                {
-                    _parser.EndOfStream();
-                }
-            }
-
-            ParseEvent result = Parse();
-
-            if (result != ParseEvent.None)
-            {
-                return result;
-            }
-        }
-    }
-
-    private async ValueTask<ParseEvent> NextAsync(CancellationToken cancellationToken)
-    {
-        while (true)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_start == _end)
-            {
-                _start = 0;
-                _end = await _stream.ReadAsync(_buffer, cancellationToken).ConfigureAwait(false);
-                if (_end == 0)
-                {
-                    _parser.EndOfStream();
-                }
-            }
-
-            ParseEvent result = Parse();
-
-            if (result != ParseEvent.None)
-            {
-                return result;
-            }
-        }
-    }
-
-    private ParseEvent Parse()
-    {
-        ParseEvent result = _parser.Parse(_buffer.AsSpan(_start, _end - _start), out int consumed);
-
-        _start += consumed;
-        return result;
+        return octet >= 0 ? _parser.Feed((byte)octet) : throw _parser.CutShort();
     }
 }

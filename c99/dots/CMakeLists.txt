@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Pawel Pajor
 
 cmake_minimum_required(VERSION 3.21)
-project(dots_stream_c99 VERSION 0.3.0 LANGUAGES C)
+project(dots_stream_c99 VERSION 0.3.2 LANGUAGES C)
 
 include(GNUInstallDirs)
 
@@ -53,7 +53,7 @@ if(PROJECT_IS_TOP_LEVEL)
       target_compile_options(${target} PRIVATE /W4 /WX)
       target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
     else()
-      target_compile_options(${target} PRIVATE -Wall -Wextra -pedantic -Werror)
+      target_compile_options(${target} PRIVATE -Wall -Wextra -Wshadow -pedantic -Werror)
     endif()
   endfunction()
 
@@ -119,7 +119,7 @@ if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
     target_compile_options(test_unit_cpp PRIVATE /W4 /WX /wd4551)
     target_compile_definitions(test_unit_cpp PRIVATE _CRT_SECURE_NO_WARNINGS)
   else()
-    target_compile_options(test_unit_cpp PRIVATE -Wall -Wextra -pedantic -Werror)
+    target_compile_options(test_unit_cpp PRIVATE -Wall -Wextra -Wshadow -pedantic -Werror)
   endif()
 
   # The unit tests: one test per SUITE of tests/test_unit.c and

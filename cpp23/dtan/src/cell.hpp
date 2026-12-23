@@ -11,11 +11,11 @@
 namespace dtan {
 
 /// A cell of the state.
-struct cell {
-  char32_t character; ///< 0 if it has none
-  std::uint8_t block;
+struct cell_t {
+  char32_t character_; ///< 0 if it has none
+  std::uint8_t block_;
 
-  friend auto operator==(const cell &, const cell &) -> bool = default;
+  friend auto operator==(const cell_t &, const cell_t &) -> bool = default;
 };
 
 /// The Braille pattern of a block (Section 5 of dtan/content.md).

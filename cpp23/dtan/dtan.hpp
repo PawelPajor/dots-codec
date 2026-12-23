@@ -4,9 +4,10 @@
 /// @file dtan.hpp
 /// Reader and writer of DTAN streams, in C++23.
 ///
-/// The unit is a frame. A decoder reads frames, one at a time, from octets
-/// fed to it one by one, an encoder writes frames to an output
-/// iterator, and a composer applies frames to the state of the grid.
+/// A decoder reads a stream from octets fed to it one by one, and gives it
+/// event by event: a clear, a run, the end of a frame. A composer applies the
+/// events to the state of the grid. An encoder writes frames to an output
+/// iterator.
 /// Nothing throws: every failure is an error, in a std::expected. Names in
 /// dtan::detail are not part of the interface, and may change at any time.
 
@@ -26,8 +27,9 @@
  * [DTAN](https://github.com/PawelPajor/dots-stream) streams in one
  * header, dtan.hpp: standard library only.
  *
- * A dtan::decoder reads frames, one at a time, a dtan::encoder writes
- * them, and a dtan::composer applies them to the state of the grid.
+ * A dtan::decoder_t reads a stream event by event, one run at a time, a
+ * dtan::composer_t applies the events to the state of the grid, and a
+ * dtan::encoder_t writes frames.
  *
  * Examples:
  *
@@ -58,16 +60,17 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace dtan {
 
 /// A cell of the state.
-struct cell {
-  char32_t character; ///< 0 if it has none
-  std::uint8_t block;
+struct cell_t {
+  char32_t character_; ///< 0 if it has none
+  std::uint8_t block_;
 
-  friend auto operator==(const cell &, const cell &) -> bool = default;
+  friend auto operator==(const cell_t &, const cell_t &) -> bool = default;
 };
 
 /// The Braille pattern of a block (Section 5 of dtan/content.md).
@@ -93,11 +96,11 @@ constexpr auto braille(std::uint8_t block) -> char32_t {
 namespace dtan {
 
 /// 2D coordinates (Section 4.4).
-struct coordinate_2d {
-  std::uint64_t x; ///< the column
-  std::uint64_t y; ///< the row
+struct coordinate_2d_t {
+  std::uint64_t x_; ///< the column
+  std::uint64_t y_; ///< the row
 
-  friend auto operator==(const coordinate_2d &, const coordinate_2d &)
+  friend auto operator==(const coordinate_2d_t &, const coordinate_2d_t &)
       -> bool = default;
 };
 
@@ -148,14 +151,14 @@ constexpr auto code_name(code c) noexcept -> std::string_view {
 }
 
 /// A failure: its code, and where.
-struct error {
-  code reason;
+struct error_t {
+  code reason_;
   /// For a decoder, the offset in the stream (Section 8); for an encoder,
   /// the number of octets it has written; for a composer, which has no
   /// stream, always 0.
-  std::uint64_t offset;
+  std::uint64_t offset_;
 
-  friend auto operator==(const error &, const error &) -> bool = default;
+  friend auto operator==(const error_t &, const error_t &) -> bool = default;
 };
 
 } // namespace dtan
@@ -169,37 +172,38 @@ inline constexpr std::uint64_t spec_major = 0;
 inline constexpr std::uint64_t spec_minor = 3;
 
 /// A version (Section 4.3).
-struct version {
-  std::uint64_t major;
-  std::uint64_t minor;
-  std::uint64_t update;
+struct version_t {
+  std::uint64_t major_;
+  std::uint64_t minor_;
+  std::uint64_t update_;
 
-  friend auto operator==(const version &, const version &) -> bool = default;
+  friend auto operator==(const version_t &, const version_t &)
+      -> bool = default;
 };
 
 /// The header of a stream (Section 5).
-struct header {
-  version dtan_version;
-  coordinate_2d dimensions; ///< columns, rows
-  std::uint64_t frame_rate;
+struct header_t {
+  version_t dtan_version_;
+  coordinate_2d_t dimensions_; ///< columns, rows
+  std::uint64_t frame_rate_;
 
-  friend auto operator==(const header &, const header &) -> bool = default;
+  friend auto operator==(const header_t &, const header_t &) -> bool = default;
 };
 
 namespace detail {
 
 // The stream requirements of a header.
-constexpr auto check(const header &h) -> code {
-  if (h.dtan_version.major != spec_major ||
-      h.dtan_version.minor != spec_minor) {
+constexpr auto check(const header_t &h) -> code {
+  if (h.dtan_version_.major_ != spec_major ||
+      h.dtan_version_.minor_ != spec_minor) {
     return code::unsupported_version;
   }
 
-  if (h.dimensions.x == 0 || h.dimensions.y == 0) {
+  if (h.dimensions_.x_ == 0 || h.dimensions_.y_ == 0) {
     return code::invalid_value;
   }
 
-  if (h.dimensions.x > (UINT64_MAX / h.dimensions.y)) {
+  if (h.dimensions_.x_ > (UINT64_MAX / h.dimensions_.y_)) {
     return code::too_large;
   }
 
@@ -220,43 +224,43 @@ enum class step : std::uint8_t { more, done, invalid };
 namespace dtan::detail {
 
 // Well-formed UTF-8 (RFC 3629), octet by octet.
-struct utf8_reader {
-  char32_t value = 0;
-  int needed = 0; // continuation octets still to come
-  std::uint8_t lower = 0x80;
-  std::uint8_t upper = 0xBF;
+struct utf8_reader_t {
+  char32_t value_ = 0;
+  int needed_ = 0; // continuation octets still to come
+  std::uint8_t lower_ = 0x80;
+  std::uint8_t upper_ = 0xBF;
 
-  constexpr auto pending() const -> bool { return needed != 0; }
+  constexpr auto pending() const -> bool { return needed_ != 0; }
 
   constexpr auto put(std::uint8_t octet) -> step {
-    if (needed == 0) {
+    if (needed_ == 0) {
       return lead(octet);
     }
 
-    if (octet < lower || octet > upper) {
+    if (octet < lower_ || octet > upper_) {
       return step::invalid;
     }
 
-    value = (value << 6) | (octet & 0x3F);
-    lower = 0x80;
-    upper = 0xBF;
-    --needed;
-    return needed == 0 ? step::done : step::more;
+    value_ = (value_ << 6) | (octet & 0x3F);
+    lower_ = 0x80;
+    upper_ = 0xBF;
+    --needed_;
+    return needed_ == 0 ? step::done : step::more;
   }
 
 private:
   constexpr auto begin(std::uint8_t bits, int continuations) -> step {
-    value = bits;
-    needed = continuations;
+    value_ = bits;
+    needed_ = continuations;
     return step::more;
   }
 
   constexpr auto lead(std::uint8_t octet) -> step {
-    lower = 0x80;
-    upper = 0xBF;
+    lower_ = 0x80;
+    upper_ = 0xBF;
 
     if (octet < 0x80) {
-      value = octet;
+      value_ = octet;
       return step::done;
     }
 
@@ -265,14 +269,14 @@ private:
     }
 
     if (octet >= 0xE0 && octet <= 0xEF) {
-      lower = octet == 0xE0 ? 0xA0 : 0x80;
-      upper = octet == 0xED ? 0x9F : 0xBF;
+      lower_ = octet == 0xE0 ? 0xA0 : 0x80;
+      upper_ = octet == 0xED ? 0x9F : 0xBF;
       return begin(octet & 0x0F, 2);
     }
 
     if (octet >= 0xF0 && octet <= 0xF4) {
-      lower = octet == 0xF0 ? 0x90 : 0x80;
-      upper = octet == 0xF4 ? 0x8F : 0xBF;
+      lower_ = octet == 0xF0 ? 0x90 : 0x80;
+      upper_ = octet == 0xF4 ? 0x8F : 0xBF;
       return begin(octet & 0x07, 3);
     }
 
@@ -282,7 +286,7 @@ private:
 
 // The characters of well-formed UTF-8, each given to f in order, or false.
 template <class F> constexpr auto each_character(std::string_view text, F f) {
-  utf8_reader reader;
+  utf8_reader_t reader;
 
   for (const char c : text) {
     const step s = reader.put(static_cast<std::uint8_t>(c));
@@ -292,7 +296,7 @@ template <class F> constexpr auto each_character(std::string_view text, F f) {
     }
 
     if (s == step::done) {
-      f(reader.value);
+      f(reader.value_);
     }
   }
 
@@ -304,60 +308,63 @@ template <class F> constexpr auto each_character(std::string_view text, F f) {
 namespace dtan {
 
 /// A run of the block layer.
-struct block_run {
-  coordinate_2d position;           ///< the cell of the first block
-  std::vector<std::uint8_t> blocks; ///< one block per octet
+struct block_run_t {
+  coordinate_2d_t position_;         ///< the cell of the first block
+  std::vector<std::uint8_t> blocks_; ///< one block per octet
 
-  friend auto operator==(const block_run &, const block_run &)
+  friend auto operator==(const block_run_t &, const block_run_t &)
       -> bool = default;
 };
 
 /// A run of the text layer.
-struct text_run {
-  coordinate_2d position; ///< the cell of the first character
-  std::string text;       ///< UTF-8
+struct text_run_t {
+  coordinate_2d_t position_; ///< the cell of the first character
+  std::string text_;         ///< UTF-8
 
-  friend auto operator==(const text_run &, const text_run &) -> bool = default;
+  friend auto operator==(const text_run_t &, const text_run_t &)
+      -> bool = default;
 };
 
 /// A frame, as the stream holds it: what changes, not the state.
-struct frame {
-  bool clear;                         ///< the frame starts with a clear
-  std::vector<block_run> block_layer; ///< the runs of the block layer
-  std::vector<text_run> text_layer;   ///< the runs of the text layer
+struct frame_t {
+  bool clear_;                           ///< the frame starts with a clear
+  std::vector<block_run_t> block_layer_; ///< the runs of the block layer
+  std::vector<text_run_t> text_layer_;   ///< the runs of the text layer
 
-  friend auto operator==(const frame &, const frame &) -> bool = default;
+  friend auto operator==(const frame_t &, const frame_t &) -> bool = default;
 };
 
 namespace detail {
 
-// The stream requirements of a frame of a stream with the header h.
-constexpr auto check(const header &h, const frame &f) -> code {
-  const auto inside = [&](coordinate_2d p) -> bool {
-    return p.x < h.dimensions.x && p.y < h.dimensions.y;
-  };
+// Whether a position is in the grid of a stream with the header h.
+constexpr auto inside(const header_t &h, coordinate_2d_t p) -> bool {
+  return p.x_ < h.dimensions_.x_ && p.y_ < h.dimensions_.y_;
+}
 
-  for (const block_run &run : f.block_layer) {
-    if (!inside(run.position) ||
-        run.blocks.size() > h.dimensions.x - run.position.x) {
-      return code::outside_grid;
-    }
+// The stream requirements of a block run of a stream with the header h.
+constexpr auto check(const header_t &h, const block_run_t &run) -> code {
+  if (!inside(h, run.position_) ||
+      run.blocks_.size() > h.dimensions_.x_ - run.position_.x_) {
+    return code::outside_grid;
   }
 
-  for (const text_run &run : f.text_layer) {
-    std::uint64_t characters = 0;
+  return code::ok;
+}
 
-    if (!inside(run.position)) {
-      return code::outside_grid;
-    }
+// The stream requirements of a text run of a stream with the header h.
+constexpr auto check(const header_t &h, const text_run_t &run) -> code {
+  std::uint64_t characters = 0;
 
-    if (!each_character(run.text, [&](char32_t) -> void { ++characters; })) {
-      return code::invalid_text;
-    }
+  if (!inside(h, run.position_)) {
+    return code::outside_grid;
+  }
 
-    if (characters > h.dimensions.x - run.position.x) {
-      return code::outside_grid;
-    }
+  if (!each_character(run.text_, [&](char32_t) -> void { ++characters; })) {
+    return code::invalid_text;
+  }
+
+  if (characters > h.dimensions_.x_ - run.position_.x_) {
+    return code::outside_grid;
   }
 
   return code::ok;
@@ -369,53 +376,56 @@ constexpr auto check(const header &h, const frame &f) -> code {
 
 namespace dtan {
 
-/// The state of the grid (Section 6 of dtan/content.md), frame by frame.
+/// A clear: the frame it begins starts from the initial state.
+struct clear_t {
+  friend auto operator==(const clear_t &, const clear_t &) -> bool = default;
+};
+
+/// The end of a frame.
+struct end_of_frame_t {
+  friend auto operator==(const end_of_frame_t &, const end_of_frame_t &)
+      -> bool = default;
+};
+
+/// A part of a frame, in stream order: a clear, if the frame has one, then
+/// each run, then the end of the frame.
+using event_t = std::variant<clear_t, block_run_t, text_run_t, end_of_frame_t>;
+
+} // namespace dtan
+
+namespace dtan {
+
+/// The state of the grid (Section 6 of dtan/content.md), event by event.
 /// Move-only: it owns the cells.
-class composer {
+class composer_t {
 public:
   /// The initial state.
   ///
   /// @param h the header of the stream
   /// @return the composer, or the error of a header that breaks a stream
   /// requirement
-  static auto create(const header &h) -> std::expected<composer, error> {
+  static auto create(const header_t &h) -> std::expected<composer_t, error_t> {
     if (const code c = detail::check(h); c != code::ok) {
-      return std::unexpected(error{c, 0});
+      return std::unexpected(error_t{c, 0});
     }
 
-    const auto size = static_cast<std::size_t>(h.dimensions.x * h.dimensions.y);
+    const auto size =
+        static_cast<std::size_t>(h.dimensions_.x_ * h.dimensions_.y_);
 
-    return composer(h, std::make_unique<cell[]>(size), size);
+    return composer_t(h, std::make_unique<cell_t[]>(size), size);
   }
 
-  /// Applies a frame. A refused frame changes nothing.
+  /// Applies an event. A refused run changes nothing. At an end_of_frame_t,
+  /// the state is the one the frame leaves.
   ///
-  /// @param f the frame
-  /// @return nothing, or the error of a frame that breaks a stream
-  /// requirement
-  auto apply(const frame &f) -> std::expected<void, error> {
+  /// @param e the event
+  /// @return nothing, or the error of a run that breaks a stream requirement
+  auto apply(const event_t &e) -> std::expected<void, error_t> {
+    const code c =
+        std::visit([this](const auto &part) -> code { return set(part); }, e);
 
-    if (const code c = detail::check(header_, f); c != code::ok) {
-      return std::unexpected(error{c, 0});
-    }
-
-    if (f.clear) {
-      std::ranges::fill(writable(), cell{});
-    }
-
-    for (const block_run &run : f.block_layer) {
-      std::size_t i = index(run.position);
-
-      for (const std::uint8_t block : run.blocks) {
-        cells_[i++].block = block;
-      }
-    }
-
-    for (const text_run &run : f.text_layer) {
-      std::size_t i = index(run.position);
-
-      detail::each_character(
-          run.text, [&](char32_t c) -> void { cells_[i++].character = c; });
+    if (c != code::ok) {
+      return std::unexpected(error_t{c, 0});
     }
 
     return {};
@@ -424,22 +434,60 @@ public:
   /// The cells of the state.
   ///
   /// @return the cells, cell (x, y) at index y * columns + x
-  auto cells() const noexcept -> std::span<const cell> {
+  auto cells() const noexcept -> std::span<const cell_t> {
     return {cells_.get(), size_};
   }
 
 private:
-  header header_;
-  std::unique_ptr<cell[]> cells_;
+  header_t header_;
+  std::unique_ptr<cell_t[]> cells_;
   std::size_t size_;
 
-  composer(const header &h, std::unique_ptr<cell[]> cells, std::size_t size)
+  composer_t(const header_t &h, std::unique_ptr<cell_t[]> cells,
+             std::size_t size)
       : header_{h}, cells_{std::move(cells)}, size_{size} {}
 
-  auto writable() noexcept -> std::span<cell> { return {cells_.get(), size_}; }
+  auto set(const clear_t & /*unused*/) -> code {
+    std::ranges::fill(writable(), cell_t{});
+    return code::ok;
+  }
 
-  auto index(coordinate_2d p) const -> std::size_t {
-    return static_cast<std::size_t>(p.y * header_.dimensions.x + p.x);
+  auto set(const block_run_t &run) -> code {
+    const code c = detail::check(header_, run);
+
+    if (c == code::ok) {
+      std::size_t i = index(run.position_);
+
+      for (const std::uint8_t block : run.blocks_) {
+        cells_[i++].block_ = block;
+      }
+    }
+
+    return c;
+  }
+
+  auto set(const text_run_t &run) -> code {
+    const code c = detail::check(header_, run);
+
+    if (c == code::ok) {
+      std::size_t i = index(run.position_);
+
+      detail::each_character(run.text_, [&](char32_t character) -> void {
+        cells_[i++].character_ = character;
+      });
+    }
+
+    return c;
+  }
+
+  auto set(const end_of_frame_t & /*unused*/) -> code { return code::ok; }
+
+  auto writable() noexcept -> std::span<cell_t> {
+    return {cells_.get(), size_};
+  }
+
+  auto index(coordinate_2d_t p) const -> std::size_t {
+    return static_cast<std::size_t>(p.y_ * header_.dimensions_.x_ + p.x_);
   }
 };
 
@@ -450,29 +498,29 @@ namespace dtan::detail {
 // A leb128 (Section 4.1), octet by octet. A value above MAX_VALUE is known
 // only once the leb128 ends: an octet sequence that never matches has no
 // value (INT-2).
-struct leb128_reader {
+struct leb128_reader_t {
 
-  std::uint64_t value = 0;
-  unsigned shift = 0;
-  bool too_large = false;
+  std::uint64_t value_ = 0;
+  unsigned shift_ = 0;
+  bool too_large_ = false;
 
   constexpr auto put(std::uint8_t octet) -> step {
     const std::uint64_t payload = octet & 0x7F;
 
-    if (shift < 63) {
-      value |= payload << shift;
-    } else if (shift == 63) {
-      too_large = too_large || payload > 1;
-      value |= payload << shift;
+    if (shift_ < 63) {
+      value_ |= payload << shift_;
+    } else if (shift_ == 63) {
+      too_large_ = too_large_ || payload > 1;
+      value_ |= payload << shift_;
     } else {
-      too_large = too_large || payload != 0;
+      too_large_ = too_large_ || payload != 0;
     }
 
     if (octet & 0x80) {
-      shift = shift < 70 ? shift + 7 : shift;
+      shift_ = shift_ < 70 ? shift_ + 7 : shift_;
       return step::more;
     }
-    return shift != 0 && octet == 0 ? step::invalid : step::done;
+    return shift_ != 0 && octet == 0 ? step::invalid : step::done;
   }
 };
 
@@ -491,26 +539,27 @@ inline constexpr std::uint8_t fourcc[] = {0x64, 0x74, 0x61, 0x6E};
 
 namespace dtan {
 
-/// Reads a stream fed octet by octet, in order.
-class decoder {
+/// Reads a stream fed octet by octet, in order. Holds one run at most, never
+/// a frame.
+class decoder_t {
 public:
   /// Reads the next octet of the stream. After end-of-stream, ignores it
   /// (STR-2); after an error, gives the error again.
   ///
   /// @param octet the next octet of the stream
-  /// @return the frame that ends at this octet, or nothing if none does, or
+  /// @return the event that ends at this octet, or nothing if none does, or
   /// the error of the stream
-  auto feed(std::byte octet) -> std::expected<std::optional<frame>, error> {
-    std::optional<frame> completed;
+  auto feed(std::byte octet) -> std::expected<std::optional<event_t>, error_t> {
+    std::optional<event_t> ended;
 
-    step(std::to_integer<std::uint8_t>(octet), completed);
+    step(std::to_integer<std::uint8_t>(octet), ended);
     ++offset_;
 
     if (failure_) {
       return std::unexpected(*failure_);
     }
 
-    return completed;
+    return ended;
   }
 
   /// Ends the input.
@@ -518,7 +567,7 @@ public:
   /// @return nothing, or INVALID_TEXT if a text run cut short ends inside
   /// a sequence (ERR-5), else TRUNCATED if the stream has not ended, or the
   /// error of the stream
-  auto finish() -> std::expected<void, error> {
+  auto finish() -> std::expected<void, error_t> {
 
     if (state_ == state::run_data && text_ && utf8_.pending()) {
       fail(code::invalid_text, sequence_offset_);
@@ -536,7 +585,7 @@ public:
   /// The header of the stream.
   ///
   /// @return the header, once read
-  auto stream_header() const noexcept -> const std::optional<header> & {
+  auto stream_header() const noexcept -> const std::optional<header_t> & {
     return header_;
   }
 
@@ -567,30 +616,29 @@ private:
 
   state state_ = state::fourcc;
   std::uint64_t offset_ = 0; // of the octet being read
-  std::optional<error> failure_;
-  std::optional<header> header_;
-  header fields_{};
+  std::optional<error_t> failure_;
+  std::optional<header_t> header_;
+  header_t fields_{};
   header_field_offset field_offset_{header_field_offset::major};
-  detail::leb128_reader leb128_;
+  detail::leb128_reader_t leb128_;
   std::uint64_t leb128_offset_ = 0;
-  frame frame_{};
   bool text_ = false; // the run is in the text layer
-  coordinate_2d position_{};
+  coordinate_2d_t position_{};
   std::uint64_t remaining_ = 0; // octets of the run still to come
   std::vector<std::uint8_t> blocks_;
   std::string text_data_;
-  detail::utf8_reader utf8_;
+  detail::utf8_reader_t utf8_;
   std::uint64_t sequence_offset_ = 0; // of the UTF-8 sequence being read
   std::uint64_t characters_ = 0;      // of the text run so far
 
   auto fail(code c, std::uint64_t offset) -> void {
-    failure_ = error{c, offset};
+    failure_ = error_t{c, offset};
     state_ = state::failed;
   }
 
   // A leb128 octet: its value once it ends, or nothing.
   auto leb128(std::uint8_t octet) -> std::optional<std::uint64_t> {
-    if (leb128_.shift == 0) {
+    if (leb128_.shift_ == 0) {
       leb128_offset_ = offset_;
     }
 
@@ -600,20 +648,20 @@ private:
       return std::nullopt;
     }
 
-    const detail::leb128_reader done = std::exchange(leb128_, {});
+    const detail::leb128_reader_t done = std::exchange(leb128_, {});
 
     if (s == detail::step::invalid) {
       fail(code::malformed, offset_);
       return std::nullopt;
     }
-    if (done.too_large) {
+    if (done.too_large_) {
       fail(code::too_large, leb128_offset_);
       return std::nullopt;
     }
-    return done.value;
+    return done.value_;
   }
 
-  auto step(std::uint8_t octet, std::optional<frame> &completed) -> void {
+  auto step(std::uint8_t octet, std::optional<event_t> &ended) -> void {
 
     switch (state_) {
 
@@ -632,27 +680,27 @@ private:
       return;
 
     case state::frame_start:
-      frame_start(octet, completed);
+      frame_start(octet, ended);
       return;
 
     case state::block_layer:
-      layer(octet, detail::token_end_of_blocks, completed);
+      layer(octet, detail::token_end_of_blocks, ended);
       return;
 
     case state::text_layer:
-      layer(octet, detail::token_end_of_text, completed);
+      layer(octet, detail::token_end_of_text, ended);
       return;
 
     case state::run_x:
     case state::run_y:
     case state::run_count:
       if (const auto value = leb128(octet)) {
-        run_field(*value);
+        run_field(*value, ended);
       }
       return;
 
     case state::run_data:
-      run_data(octet);
+      run_data(octet, ended);
       return;
 
     case state::ended:
@@ -666,7 +714,7 @@ private:
     switch (field_offset_) {
 
     case header_field_offset::major:
-      fields_.dtan_version.major = value;
+      fields_.dtan_version_.major_ = value;
       field_offset_ = header_field_offset::minor;
       if (value != spec_major) {
         fail(code::unsupported_version, leb128_offset_);
@@ -674,7 +722,7 @@ private:
       return;
 
     case header_field_offset::minor:
-      fields_.dtan_version.minor = value;
+      fields_.dtan_version_.minor_ = value;
       field_offset_ = header_field_offset::update;
       if (value != spec_minor) {
         fail(code::unsupported_version, leb128_offset_);
@@ -682,12 +730,12 @@ private:
       return;
 
     case header_field_offset::update:
-      fields_.dtan_version.update = value;
+      fields_.dtan_version_.update_ = value;
       field_offset_ = header_field_offset::width;
       return;
 
     case header_field_offset::width:
-      fields_.dimensions.x = value;
+      fields_.dimensions_.x_ = value;
       field_offset_ = header_field_offset::height;
       if (value == 0) {
         fail(code::invalid_value, leb128_offset_);
@@ -695,17 +743,17 @@ private:
       return;
 
     case header_field_offset::height:
-      fields_.dimensions.y = value;
+      fields_.dimensions_.y_ = value;
       field_offset_ = header_field_offset::frame_rate;
       if (value == 0) {
         fail(code::invalid_value, leb128_offset_);
-      } else if (fields_.dimensions.x > (UINT64_MAX / value)) {
+      } else if (fields_.dimensions_.x_ > (UINT64_MAX / value)) {
         fail(code::too_large, leb128_offset_);
       }
       return;
 
     case header_field_offset::frame_rate:
-      fields_.frame_rate = value;
+      fields_.frame_rate_ = value;
       field_offset_ = header_field_offset::invalid;
       header_ = fields_;
       state_ = state::frame_start;
@@ -717,8 +765,7 @@ private:
     }
   }
 
-  auto frame_start(std::uint8_t octet, std::optional<frame> &completed)
-      -> void {
+  auto frame_start(std::uint8_t octet, std::optional<event_t> &ended) -> void {
 
     switch (octet) {
 
@@ -727,15 +774,14 @@ private:
       return;
 
     case detail::token_clear:
-      frame_ = frame{true, {}, {}};
+      ended = clear_t{};
       state_ = state::block_layer;
       return;
 
     case detail::token_start_of_run:
     case detail::token_end_of_blocks:
-      frame_ = frame{false, {}, {}};
       state_ = state::block_layer;
-      layer(octet, detail::token_end_of_blocks, completed);
+      layer(octet, detail::token_end_of_blocks, ended);
       return;
 
     default:
@@ -746,7 +792,7 @@ private:
 
   // An octet where a run or the end of the layer comes.
   auto layer(std::uint8_t octet, std::uint8_t end,
-             std::optional<frame> &completed) -> void {
+             std::optional<event_t> &ended) -> void {
 
     if (octet == detail::token_start_of_run) {
       text_ = state_ == state::text_layer;
@@ -756,19 +802,18 @@ private:
     } else if (state_ == state::block_layer) {
       state_ = state::text_layer;
     } else {
-      completed = std::move(frame_);
-      frame_ = {};
+      ended = end_of_frame_t{};
       state_ = state::frame_start;
     }
   }
 
-  auto run_field(std::uint64_t value) -> void {
+  auto run_field(std::uint64_t value, std::optional<event_t> &ended) -> void {
 
     switch (state_) {
 
     case state::run_x:
-      position_.x = value;
-      if (value >= header_->dimensions.x) {
+      position_.x_ = value;
+      if (value >= header_->dimensions_.x_) {
         fail(code::outside_grid, leb128_offset_);
         return;
       }
@@ -776,8 +821,8 @@ private:
       return;
 
     case state::run_y:
-      position_.y = value;
-      if (value >= header_->dimensions.y) {
+      position_.y_ = value;
+      if (value >= header_->dimensions_.y_) {
         fail(code::outside_grid, leb128_offset_);
         return;
       }
@@ -789,7 +834,7 @@ private:
       characters_ = 0;
       state_ = state::run_data;
       if (remaining_ == 0) {
-        end_run();
+        end_run(ended);
       }
       return;
 
@@ -799,8 +844,8 @@ private:
     }
   }
 
-  auto run_data(std::uint8_t octet) -> void {
-    const std::uint64_t room = header_->dimensions.x - position_.x;
+  auto run_data(std::uint8_t octet, std::optional<event_t> &ended) -> void {
+    const std::uint64_t room = header_->dimensions_.x_ - position_.x_;
 
     if (!text_) {
       if (blocks_.size() >= room) {
@@ -831,17 +876,17 @@ private:
     }
 
     if (--remaining_ == 0) {
-      end_run();
+      end_run(ended);
     }
   }
 
-  auto end_run() -> void {
+  auto end_run(std::optional<event_t> &ended) -> void {
     if (text_) {
-      frame_.text_layer.push_back(text_run{position_, std::move(text_data_)});
+      ended = text_run_t{position_, std::move(text_data_)};
       text_data_.clear();
       state_ = state::text_layer;
     } else {
-      frame_.block_layer.push_back(block_run{position_, std::move(blocks_)});
+      ended = block_run_t{position_, std::move(blocks_)};
       blocks_.clear();
       state_ = state::block_layer;
     }
@@ -852,20 +897,18 @@ private:
 
 namespace dtan {
 
-/// Writes a stream: start, then put for each frame, then finish. Each call
-/// checks its input whole before writing, so a refused call writes nothing
-/// and changes nothing. A call out of that order is refused with
-/// OUT_OF_ORDER.
-class encoder {
+/// Writes a stream: start, then put for each frame, then finish. A call out
+/// of that order is refused with OUT_OF_ORDER, and changes nothing.
+class encoder_t {
 public:
-  /// Writes the header.
+  /// Writes the header. A refused header writes nothing.
   ///
   /// @tparam O the type of the output iterator
   /// @param h the header
   /// @param out where to write
   /// @return out past the octets written, or the error
   template <std::output_iterator<std::byte> O>
-  auto start(const header &h, O out) -> std::expected<O, error> {
+  auto start(const header_t &h, O out) -> std::expected<O, error_t> {
 
     if (state_ != state::initial) {
       return refuse(code::out_of_order);
@@ -882,43 +925,51 @@ public:
       out = write(octet, std::move(out));
     }
 
-    out = write_leb128(h.dtan_version.major, std::move(out));
-    out = write_leb128(h.dtan_version.minor, std::move(out));
-    out = write_leb128(h.dtan_version.update, std::move(out));
-    out = write_leb128(h.dimensions.x, std::move(out));
-    out = write_leb128(h.dimensions.y, std::move(out));
-    return write_leb128(h.frame_rate, std::move(out));
+    out = write_leb128(h.dtan_version_.major_, std::move(out));
+    out = write_leb128(h.dtan_version_.minor_, std::move(out));
+    out = write_leb128(h.dtan_version_.update_, std::move(out));
+    out = write_leb128(h.dimensions_.x_, std::move(out));
+    out = write_leb128(h.dimensions_.y_, std::move(out));
+    return write_leb128(h.frame_rate_, std::move(out));
   }
 
-  /// Writes a frame.
+  /// Writes a frame, checking each run when its turn comes. A refused run is
+  /// not written, but what comes before it in the frame is: the stream cannot
+  /// go on, and every later call is refused with OUT_OF_ORDER.
   ///
   /// @tparam O the type of the output iterator
   /// @param f the frame
   /// @param out where to write
   /// @return out past the octets written, or the error
   template <std::output_iterator<std::byte> O>
-  auto put(const frame &f, O out) -> std::expected<O, error> {
+  auto put(const frame_t &f, O out) -> std::expected<O, error_t> {
 
     if (state_ != state::started) {
       return refuse(code::out_of_order);
     }
 
-    if (const code c = detail::check(header_, f); c != code::ok) {
-      return refuse(c);
-    }
-
-    if (f.clear) {
+    if (f.clear_) {
       out = write(detail::token_clear, std::move(out));
     }
 
-    for (const block_run &run : f.block_layer) {
-      out = write_run(run.position, run.blocks, std::move(out));
+    for (const block_run_t &run : f.block_layer_) {
+      if (const code c = detail::check(header_, run); c != code::ok) {
+        state_ = state::failed;
+        return refuse(c);
+      }
+
+      out = write_run(run.position_, run.blocks_, std::move(out));
     }
 
     out = write(detail::token_end_of_blocks, std::move(out));
 
-    for (const text_run &run : f.text_layer) {
-      out = write_run(run.position, run.text, std::move(out));
+    for (const text_run_t &run : f.text_layer_) {
+      if (const code c = detail::check(header_, run); c != code::ok) {
+        state_ = state::failed;
+        return refuse(c);
+      }
+
+      out = write_run(run.position_, run.text_, std::move(out));
     }
 
     return write(detail::token_end_of_text, std::move(out));
@@ -930,7 +981,7 @@ public:
   /// @param out where to write
   /// @return out past the octet written, or the error
   template <std::output_iterator<std::byte> O>
-  auto finish(O out) -> std::expected<O, error> {
+  auto finish(O out) -> std::expected<O, error_t> {
     if (state_ != state::started) {
       return refuse(code::out_of_order);
     }
@@ -939,14 +990,14 @@ public:
   }
 
 private:
-  enum class state : std::uint8_t { initial, started, finished };
+  enum class state : std::uint8_t { initial, started, finished, failed };
 
   state state_ = state::initial;
-  header header_{};
+  header_t header_{};
   std::uint64_t written_ = 0;
 
-  auto refuse(code c) const -> std::unexpected<error> {
-    return std::unexpected(error{c, written_});
+  auto refuse(code c) const -> std::unexpected<error_t> {
+    return std::unexpected(error_t{c, written_});
   }
 
   template <class O> auto write(std::uint8_t octet, O out) -> O {
@@ -967,11 +1018,11 @@ private:
   }
 
   template <class R, class O>
-  auto write_run(coordinate_2d position, const R &data, O out) -> O {
+  auto write_run(coordinate_2d_t position, const R &data, O out) -> O {
 
     out = write(detail::token_start_of_run, std::move(out));
-    out = write_leb128(position.x, std::move(out));
-    out = write_leb128(position.y, std::move(out));
+    out = write_leb128(position.x_, std::move(out));
+    out = write_leb128(position.y_, std::move(out));
     out = write_leb128(data.size(), std::move(out));
 
     for (const auto octet : data) {

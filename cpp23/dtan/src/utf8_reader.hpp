@@ -14,43 +14,43 @@
 namespace dtan::detail {
 
 // Well-formed UTF-8 (RFC 3629), octet by octet.
-struct utf8_reader {
-  char32_t value = 0;
-  int needed = 0; // continuation octets still to come
-  std::uint8_t lower = 0x80;
-  std::uint8_t upper = 0xBF;
+struct utf8_reader_t {
+  char32_t value_ = 0;
+  int needed_ = 0; // continuation octets still to come
+  std::uint8_t lower_ = 0x80;
+  std::uint8_t upper_ = 0xBF;
 
-  constexpr auto pending() const -> bool { return needed != 0; }
+  constexpr auto pending() const -> bool { return needed_ != 0; }
 
   constexpr auto put(std::uint8_t octet) -> step {
-    if (needed == 0) {
+    if (needed_ == 0) {
       return lead(octet);
     }
 
-    if (octet < lower || octet > upper) {
+    if (octet < lower_ || octet > upper_) {
       return step::invalid;
     }
 
-    value = (value << 6) | (octet & 0x3F);
-    lower = 0x80;
-    upper = 0xBF;
-    --needed;
-    return needed == 0 ? step::done : step::more;
+    value_ = (value_ << 6) | (octet & 0x3F);
+    lower_ = 0x80;
+    upper_ = 0xBF;
+    --needed_;
+    return needed_ == 0 ? step::done : step::more;
   }
 
 private:
   constexpr auto begin(std::uint8_t bits, int continuations) -> step {
-    value = bits;
-    needed = continuations;
+    value_ = bits;
+    needed_ = continuations;
     return step::more;
   }
 
   constexpr auto lead(std::uint8_t octet) -> step {
-    lower = 0x80;
-    upper = 0xBF;
+    lower_ = 0x80;
+    upper_ = 0xBF;
 
     if (octet < 0x80) {
-      value = octet;
+      value_ = octet;
       return step::done;
     }
 
@@ -59,14 +59,14 @@ private:
     }
 
     if (octet >= 0xE0 && octet <= 0xEF) {
-      lower = octet == 0xE0 ? 0xA0 : 0x80;
-      upper = octet == 0xED ? 0x9F : 0xBF;
+      lower_ = octet == 0xE0 ? 0xA0 : 0x80;
+      upper_ = octet == 0xED ? 0x9F : 0xBF;
       return begin(octet & 0x0F, 2);
     }
 
     if (octet >= 0xF0 && octet <= 0xF4) {
-      lower = octet == 0xF0 ? 0x90 : 0x80;
-      upper = octet == 0xF4 ? 0x8F : 0xBF;
+      lower_ = octet == 0xF0 ? 0x90 : 0x80;
+      upper_ = octet == 0xF4 ? 0x8F : 0xBF;
       return begin(octet & 0x07, 3);
     }
 
@@ -76,7 +76,7 @@ private:
 
 // The characters of well-formed UTF-8, each given to f in order, or false.
 template <class F> constexpr auto each_character(std::string_view text, F f) {
-  utf8_reader reader;
+  utf8_reader_t reader;
 
   for (const char c : text) {
     const step s = reader.put(static_cast<std::uint8_t>(c));
@@ -86,7 +86,7 @@ template <class F> constexpr auto each_character(std::string_view text, F f) {
     }
 
     if (s == step::done) {
-      f(reader.value);
+      f(reader.value_);
     }
   }
 

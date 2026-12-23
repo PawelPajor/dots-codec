@@ -34,29 +34,31 @@ def braille(block: int) -> str:
     return chr(0x2800 + sum(value for bit, value in enumerate(added) if block >> bit & 1))
 
 
-def read_whole(data: bytes) -> tuple[dots.Header, list[dots.Frame]]:
+def read_whole(data: bytes) -> tuple[dots.Header, list[dots.Event]]:
     reader = dots.Reader(io.BytesIO(data))
 
     return reader.header, list(reader)
 
 
-def read_octets(data: bytes) -> tuple[dots.Header, list[dots.Frame]]:
+def read_octets(data: bytes) -> tuple[dots.Header, list[dots.Event]]:
     decoder = dots.Decoder()
-    frames = []
+    events = []
 
     for i in range(len(data)):
-        frames += decoder.feed(data[i : i + 1])
+        events += decoder.feed(data[i : i + 1])
     decoder.close()
     assert decoder.header is not None
-    return decoder.header, frames
+    return decoder.header, events
 
 
-def surface(header: dots.Header, frames: list[dots.Frame]) -> str:
+def surface(header: dots.Header, events: list[dots.Event]) -> str:
     grid = dots.Composer(header)
     out = []
 
-    for frame in frames:
-        grid.apply(frame)
+    for event in events:
+        grid.apply(event)
+        if not isinstance(event, dots.EndOfFrame):
+            continue
         for row in grid.rows():
             out += map(braille, row)
     return "".join(out)
@@ -83,7 +85,7 @@ def test_stream(path: Path, read) -> None:
         assert (caught.value.code.name, caught.value.offset) == (meta["code"], meta["offset"])
         return
 
-    header, frames = read(data)
+    header, events = read(data)
 
     if "header" in meta:
         expected = meta["header"]
@@ -99,11 +101,11 @@ def test_stream(path: Path, read) -> None:
 
     if surface_path.exists():
         expected_surface = surface_path.read_text("utf-8")
-        assert empty_as_braille(surface(header, frames)) == empty_as_braille(expected_surface)
+        assert empty_as_braille(surface(header, events)) == empty_as_braille(expected_surface)
 
     out = io.BytesIO()
 
     with dots.Writer(out, header) as writer:
-        for frame in frames:
-            writer.write(frame)
+        for event in events:
+            writer.write(event)
     assert out.getvalue() == data[: len(out.getvalue())]

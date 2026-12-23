@@ -2,11 +2,10 @@
 // Copyright (c) 2026 Pawel Pajor
 
 using System;
-using System.Collections.Immutable;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
 using Xunit;
 
 namespace Dtan.Tests;
@@ -16,25 +15,115 @@ public class ApiTests
 {
     private static readonly Header Grid = new() { Columns = 4, Rows = 2, FrameRate = 0 };
 
-    private static Frame Blocks(ulong x, params byte[] blocks) =>
-        new(false, [new BlockRun(new Position(x, 0), [.. blocks])], []);
+    private static readonly EndOfFrame End = new();
 
-    private static Frame Text(ulong x, string text) =>
-        new(false, [], [new TextRun(new Position(x, 0), text)]);
+    private static BlockRun Blocks(ulong x, params byte[] blocks) => new(new Position(x, 0), [.. blocks]);
+
+    private static TextRun Text(ulong x, string text) => new(new Position(x, 0), text);
 
     [Fact]
-    public void WriterRefusesBadFramesBeforeWriting()
+    public void WriterRefusesABadRunAndGoesOn()
     {
         MemoryStream output = new();
         using DtanWriter writer = DtanWriter.Create(output, Grid);
-        long header = output.Length;
+
+        writer.Write(Blocks(0, 7));
+
+        long written = output.Length;
 
         Assert.Throws<ArgumentException>(() => writer.Write(Blocks(3, 1, 2)));
         Assert.Throws<ArgumentException>(() => writer.Write(Text(0, "\uD800")));
         Assert.Throws<ArgumentException>(() => writer.Write(Text(4, "")));
-        Assert.Equal(header, output.Length);
+        Assert.Throws<ArgumentNullException>(() => writer.Write(null!));
+        Assert.Equal(written, output.Length);
         writer.Write(Text(3, "€"));
-        Assert.True(output.Length > header);
+        writer.Write(End);
+        writer.Complete();
+        Assert.Equal(
+            ["Blocks (0, 0): 07", "Text (3, 0): E282AC", "EndOfFrame"],
+            DtanReader.Open(new MemoryStream(output.ToArray())).ReadEvents().Select(SpecTests.Show));
+    }
+
+    [Fact]
+    public void WriterRefusesEventsOutOfOrder()
+    {
+        MemoryStream output = new();
+        using DtanWriter writer = DtanWriter.Create(output, Grid);
+
+        writer.Write(new Clear());
+        writer.Write(Text(0, "A"));
+
+        long written = output.Length;
+
+        Assert.Throws<InvalidOperationException>(() => writer.Write(new Clear()));
+        Assert.Throws<InvalidOperationException>(() => writer.Write(Blocks(0, 1)));
+        Assert.Throws<InvalidOperationException>(writer.Complete);
+        Assert.Equal(written, output.Length);
+        writer.Write(End);
+        writer.Write(new Clear());
+        writer.Write(End);
+        writer.Complete();
+    }
+
+    [Fact]
+    public void AnEventIsWrittenAtOnce()
+    {
+        MemoryStream output = new();
+        using DtanWriter writer = DtanWriter.Create(output, Grid);
+
+        Assert.Equal(10, output.Length);
+        writer.Write(Blocks(0, 1, 2));
+        Assert.Equal(16, output.Length);
+        writer.Write(End);
+        Assert.Equal(18, output.Length);
+    }
+
+    [Fact]
+    public void TheReaderTakesNoOctetAhead()
+    {
+        // A header of 10 octets, a run of 6, the end of the frame, end-of-stream, and more.
+        byte[] stream = [.. "dtan"u8, 0, 3, 0, 4, 2, 0, 2, 0, 0, 2, 1, 2, 0xFE, 0xFD, 0xFF, 1, 2, 3];
+        MemoryStream input = new(stream);
+        List<long> positions = [];
+
+        using (DtanReader reader = DtanReader.Open(input, leaveOpen: true))
+        {
+            positions.Add(input.Position);
+            positions.AddRange(reader.ReadEvents().Select(_ => input.Position));
+            positions.Add(input.Position);
+        }
+        Assert.Equal([10, 16, 18, 19], positions);
+    }
+
+    [Fact]
+    public void EventsAreReadAsWritten()
+    {
+        Event[] events = [new Clear(), Blocks(1, 0x39, 0xFF), Text(0, "a\u00E9\u20AC\U0001F600"), End, End];
+        MemoryStream output = new();
+
+        using (DtanWriter writer = DtanWriter.Create(output, Grid))
+        {
+            Array.ForEach(events, writer.Write);
+            writer.Complete();
+        }
+        Assert.Equal(
+            events.Select(SpecTests.Show),
+            DtanReader.Open(new MemoryStream(output.ToArray())).ReadEvents().Select(SpecTests.Show));
+    }
+
+    [Fact]
+    public void EventsComeBeforeAnError()
+    {
+        byte[] stream = [.. "dtan"u8, 0, 3, 0, 4, 2, 0, 2, 0, 0, 1, 7, 0];
+        using DtanReader reader = DtanReader.Open(new MemoryStream(stream));
+        using IEnumerator<Event> events = reader.ReadEvents().GetEnumerator();
+
+        Assert.True(events.MoveNext());
+        Assert.Equal("Blocks (0, 0): 07", SpecTests.Show(events.Current));
+
+        DtanException error = Assert.Throws<DtanException>(() => events.MoveNext());
+
+        Assert.Equal((DtanErrorCode.Malformed, 15), (error.Code, error.Offset));
     }
 
     [Fact]
@@ -48,18 +137,18 @@ public class ApiTests
     }
 
     [Fact]
-    public async Task OnlyCompleteEndsTheStream()
+    public void OnlyCompleteEndsTheStream()
     {
         MemoryStream output = new();
 
-        await using (DtanWriter writer = await DtanWriter.CreateAsync(output, Grid, leaveOpen: true, TestContext.Current.CancellationToken))
+        using (DtanWriter writer = DtanWriter.Create(output, Grid, leaveOpen: true))
         {
-            await writer.WriteAsync(Blocks(0, 0x39), TestContext.Current.CancellationToken);
+            writer.Write(Blocks(0, 0x39));
         }
         Assert.NotEqual(0xFF, output.ToArray()[^1]);
 
-        DtanException error = await Assert.ThrowsAsync<DtanException>(
-            () => SpecTests.ReadAll(output.ToArray(), Mode.Async));
+        DtanException error = Assert.Throws<DtanException>(
+            () => SpecTests.ReadAll(output.ToArray()));
 
         Assert.Equal(DtanErrorCode.Truncated, error.Code);
     }
@@ -87,7 +176,7 @@ public class ApiTests
     }
 
     [Fact]
-    public void FramesAreReadOnce()
+    public void EventsAreReadOnce()
     {
         MemoryStream output = new();
 
@@ -100,8 +189,8 @@ public class ApiTests
         using DtanReader reader = DtanReader.Open(output);
 
         Assert.Equal(Grid, reader.Header);
-        Assert.Empty(reader.ReadFrames());
-        Assert.Throws<InvalidOperationException>(() => reader.ReadFrames());
+        Assert.Empty(reader.ReadEvents());
+        Assert.Throws<InvalidOperationException>(() => reader.ReadEvents());
     }
 
     [Fact]
@@ -109,11 +198,14 @@ public class ApiTests
     {
         Composer composer = new(Grid);
 
-        composer.Apply(new Frame(false, [new BlockRun(new Position(0, 1), [0x39])], [new TextRun(new Position(1, 1), "A")]));
-        Assert.Throws<ArgumentException>(
-            () => composer.Apply(new Frame(true, [new BlockRun(new Position(0, 1), [0xFF])], [new TextRun(new Position(3, 1), "BC")])));
-        Assert.Equal(new Cell(null, 0x39), composer[0, 1]);
-        Assert.Equal(new Cell(new Rune('A'), 0x00), composer[1, 1]);
+        composer.Apply(Blocks(3, 0x39));
+        composer.Apply(Text(3, "A"));
+        composer.Apply(End);
+        Assert.Throws<ArgumentException>(() => composer.Apply(Blocks(3, 1, 2)));
+        Assert.Throws<ArgumentException>(() => composer.Apply(Text(3, "BC")));
+        Assert.Equal(new Cell(new Rune('A'), 0x39), composer[3, 0]);
+        composer.Apply(new Clear());
+        Assert.Equal(new Cell(null, 0), composer[3, 0]);
         Assert.Throws<ArgumentOutOfRangeException>(() => composer[4, 0]);
     }
 
@@ -133,10 +225,10 @@ public class ApiTests
     {
         Composer composer = new(Grid);
         using DtanWriter writer = DtanWriter.Create(new MemoryStream(), Grid);
-        Frame frame = new(false, default, default);
+        BlockRun run = new(new Position(0, 0), default);
 
-        composer.Apply(frame);
-        writer.Write(frame);
+        composer.Apply(run);
+        writer.Write(run);
         Assert.Equal(new Cell(null, 0), composer[0, 0]);
     }
 

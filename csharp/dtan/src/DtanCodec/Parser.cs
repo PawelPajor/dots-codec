@@ -2,23 +2,14 @@
 // Copyright (c) 2026 Pawel Pajor
 
 using System;
-using System.Buffers;
-using System.Collections.Immutable;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Dtan;
 
-/// <summary>What a call of <see cref="Parser.Parse"/> completed.</summary>
-internal enum ParseEvent
-{
-    None,
-    Header,
-    Frame,
-    End,
-}
-
-/// <summary>Checks a stream octet by octet, in pieces of any size, and
-/// builds its header and frames.</summary>
+/// <summary>Checks a stream octet by octet, and builds its header and
+/// events. It holds one run at most.</summary>
 internal sealed class Parser
 {
     private enum State
@@ -43,9 +34,10 @@ internal sealed class Parser
 
     private static ReadOnlySpan<byte> Fourcc => "dtan"u8;
 
-    private readonly ArrayBufferWriter<byte> _data = new();
-    private readonly ImmutableArray<BlockRun>.Builder _blocks = ImmutableArray.CreateBuilder<BlockRun>();
-    private readonly ImmutableArray<TextRun>.Builder _texts = ImmutableArray.CreateBuilder<TextRun>();
+    private static readonly Clear Clear = new();
+    private static readonly EndOfFrame EndOfFrame = new();
+
+    private readonly List<byte> _data = []; // of the run being read
     private State _state = State.Fourcc;
     private long _offset;
     private int _fourccIndex;
@@ -56,77 +48,40 @@ internal sealed class Parser
     private ulong _columns;
     private ulong _rows;
     private bool _inText;
-    private bool _clear;
     private ulong _x;
     private ulong _y;
     private ulong _dataLeft;
     private ulong _cellsLeft;
 
-    /// <summary>The header, once <see cref="ParseEvent.Header"/> was returned.</summary>
+    /// <summary>The header, once read.</summary>
     public Header? Header { get; private set; }
 
-    /// <summary>The frame of the last <see cref="ParseEvent.Frame"/>.</summary>
-    public Frame? Frame { get; private set; }
+    /// <summary>Whether <c>end-of-stream</c> was read.</summary>
+    public bool Ended => _state == State.Ended;
 
-    /// <summary>Parses <paramref name="data"/> up to the first event it
-    /// completes.</summary>
-    /// <param name="data">The next octets of the stream.</param>
-    /// <param name="consumed">How many of them were parsed.</param>
-    /// <returns>The event, or <see cref="ParseEvent.None"/> once all of
-    /// <paramref name="data"/> is parsed.</returns>
+    /// <summary>Parses the next octet of the stream, up to
+    /// <c>end-of-stream</c>.</summary>
+    /// <param name="octet">The octet.</param>
+    /// <returns>The event that ends at it, if any.</returns>
     /// <exception cref="DtanException">The stream is not well-formed.</exception>
-    public ParseEvent Parse(ReadOnlySpan<byte> data, out int consumed)
+    public Event? Feed(byte octet)
     {
-        int used = 0;
+        Event? result = Octet(octet);
 
-        if (_state == State.Ended)
-        {
-            throw new InvalidOperationException("The stream has ended.");
-        }
-
-        while (used < data.Length)
-        {
-            ParseEvent result;
-
-            if (_state == State.BlockData)
-            {
-                used += TakeBlocks(data[used..]);
-                result = _dataLeft == 0 ? EndRun() : ParseEvent.None;
-            }
-            else
-            {
-                byte octet = data[used];
-
-                ++used;
-                result = Octet(octet);
-                ++_offset;
-            }
-            if (result != ParseEvent.None)
-            {
-                consumed = used;
-                return result;
-            }
-        }
-        consumed = used;
-        return ParseEvent.None;
+        ++_offset;
+        return result;
     }
 
-    /// <summary>Ends the stream: no octets follow.</summary>
-    /// <exception cref="DtanException">The stream is truncated, or a text
-    /// run cut short ends inside a UTF-8 sequence (ERR-5).</exception>
-    public void EndOfStream()
-    {
-        if (_state == State.TextData && !_utf8.Complete)
-        {
-            throw new DtanException(DtanErrorCode.InvalidText, _utf8.Start);
-        }
-        if (_state != State.Ended)
-        {
-            throw new DtanException(DtanErrorCode.Truncated, _offset);
-        }
-    }
+    /// <summary>The error of a stream that ends here, before
+    /// <c>end-of-stream</c>: it is truncated, or a text run cut short ends
+    /// inside a UTF-8 sequence (ERR-5).</summary>
+    /// <returns>The error.</returns>
+    public DtanException CutShort() =>
+        _state == State.TextData && !_utf8.Complete
+            ? new DtanException(DtanErrorCode.InvalidText, _utf8.Start)
+            : new DtanException(DtanErrorCode.Truncated, _offset);
 
-    private ParseEvent Octet(byte octet)
+    private Event? Octet(byte octet)
     {
         switch (_state)
         {
@@ -140,41 +95,43 @@ internal sealed class Parser
                 {
                     _state = State.Major;
                 }
-                return ParseEvent.None;
+                return null;
             case State.FrameStart:
                 if (octet == 0xFF)
                 {
                     _state = State.Ended;
-                    return ParseEvent.End;
+                    return null;
                 }
                 _state = State.BlockLayer;
-                _clear = octet == 0x01;
-                if (_clear)
+                if (octet == 0x01)
                 {
-                    return ParseEvent.None;
+                    return Clear;
                 }
                 return Octet(octet);
             case State.BlockLayer:
                 if (octet == 0xFE)
                 {
                     _state = State.TextLayer;
-                    return ParseEvent.None;
+                    return null;
                 }
                 return StartRun(octet, false);
             case State.TextLayer:
                 if (octet == 0xFD)
                 {
-                    return EndFrame();
+                    _state = State.FrameStart;
+                    return EndOfFrame;
                 }
                 return StartRun(octet, true);
             case State.TextData:
                 return TextOctet(octet);
+            case State.BlockData:
+                return BlockOctet(octet);
             default:
-                return _leb128.Add(octet, _offset) ? Value(_leb128.Value, _leb128.Offset) : ParseEvent.None;
+                return _leb128.Add(octet, _offset) ? Value(_leb128.Value, _leb128.Offset) : null;
         }
     }
 
-    private ParseEvent Value(ulong value, long offset)
+    private Event? Value(ulong value, long offset)
     {
         switch (_state)
         {
@@ -226,7 +183,7 @@ internal sealed class Parser
                     Version = new DtanVersion(0, _minor, _update),
                 };
                 _state = State.FrameStart;
-                return ParseEvent.Header;
+                break;
             case State.X:
                 if (value >= _columns)
                 {
@@ -253,10 +210,10 @@ internal sealed class Parser
                 _state = _inText ? State.TextData : State.BlockData;
                 break;
         }
-        return ParseEvent.None;
+        return null;
     }
 
-    private ParseEvent StartRun(byte octet, bool inText)
+    private Event? StartRun(byte octet, bool inText)
     {
         if (octet != 0x02)
         {
@@ -264,26 +221,22 @@ internal sealed class Parser
         }
         _inText = inText;
         _state = State.X;
-        return ParseEvent.None;
+        return null;
     }
 
-    private int TakeBlocks(ReadOnlySpan<byte> data)
+    private Event? BlockOctet(byte octet)
     {
         if (_cellsLeft == 0)
         {
             throw new DtanException(DtanErrorCode.OutsideGrid, _offset);
         }
-
-        int size = (int)Math.Min((ulong)data.Length, Math.Min(_dataLeft, _cellsLeft));
-
-        _data.Write(data[..size]);
-        _offset += size;
-        _dataLeft -= (ulong)size;
-        _cellsLeft -= (ulong)size;
-        return size;
+        --_cellsLeft;
+        _data.Add(octet);
+        --_dataLeft;
+        return _dataLeft == 0 ? EndRun() : null;
     }
 
-    private ParseEvent TextOctet(byte octet)
+    private Event? TextOctet(byte octet)
     {
         if (_utf8.Add(octet, _offset))
         {
@@ -293,11 +246,11 @@ internal sealed class Parser
             }
             --_cellsLeft;
         }
-        _data.Write([octet]);
+        _data.Add(octet);
         --_dataLeft;
         if (_dataLeft != 0)
         {
-            return ParseEvent.None;
+            return null;
         }
         if (!_utf8.Complete)
         {
@@ -306,29 +259,23 @@ internal sealed class Parser
         return EndRun();
     }
 
-    private ParseEvent EndRun()
+    private Event EndRun()
     {
         Position position = new(_x, _y);
+        Event run;
 
         if (_inText)
         {
-            _texts.Add(new TextRun(position, Encoding.UTF8.GetString(_data.WrittenSpan)));
+            run = new TextRun(position, Encoding.UTF8.GetString(CollectionsMarshal.AsSpan(_data)));
             _state = State.TextLayer;
         }
         else
         {
-            _blocks.Add(new BlockRun(position, [.. _data.WrittenSpan]));
+            run = new BlockRun(position, [.. _data]);
             _state = State.BlockLayer;
         }
-        _data.ResetWrittenCount();
-        return ParseEvent.None;
-    }
-
-    private ParseEvent EndFrame()
-    {
-        Frame = new Frame(_clear, _blocks.DrainToImmutable(), _texts.DrainToImmutable());
-        _state = State.FrameStart;
-        return ParseEvent.Frame;
+        _data.Clear();
+        return run;
     }
 
     /// <summary>Reads a leb128, one octet at a time (INT-1, INT-2).</summary>

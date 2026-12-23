@@ -9,22 +9,26 @@ C# port of DOTS: the NuGet package `DotsCodec`, namespace `Dots`, for
 .NET 10, base class library only, written from the specification.
 
 A stream that is not well-formed throws a `DotsException`, holding its
-`Code` (a `DotsErrorCode`) and `Offset`. A header or frame that would
-make an ill-formed stream throws an `ArgumentException`, and nothing is
-written.
+`Code` (a `DotsErrorCode`) and `Offset`. A header or run that would
+make an ill-formed stream throws an `ArgumentException`, and nothing of
+it is written.
+
+A stream is read, composed and written event by event: a `Clear`, a
+`Run`, an `EndOfFrame`. No frame is ever held whole. The reader
+and writer use their `Stream` one octet at a time, and buffer nothing. A
+`FileStream` has its own buffer; wrap a slow stream without one, such as
+a network stream, in a `BufferedStream`.
 
 ## Reading
 
 ```csharp
 using var reader = DotsReader.Open(File.OpenRead("a.dots"));   // reads reader.Header
 
-foreach (Frame frame in reader.ReadFrames())
+foreach (Event item in reader.ReadEvents())
 {
     ...
 }
 ```
-
-`DotsReader.OpenAsync` and `ReadFramesAsync` do the same asynchronously.
 
 ## Writing
 
@@ -32,7 +36,8 @@ foreach (Frame frame in reader.ReadFrames())
 var header = new Header { Columns = 16, Rows = 4, FrameRate = 10 };
 using var writer = DotsWriter.Create(File.Create("a.dots"), header);
 
-writer.Write(new Frame(false, [new Run(new Position(0, 0), [0x39])]));
+writer.Write(new Run(new Position(0, 0), [0x39]));
+writer.Write(new EndOfFrame());
 writer.Complete();   // writes end-of-stream
 ```
 
@@ -45,7 +50,7 @@ the reader or writer closes its stream, unless it was given
 ```csharp
 var composer = new Composer(reader.Header);
 
-composer.Apply(frame);
+composer.Apply(item);          // at an EndOfFrame, the frame is complete
 byte block = composer[x, y];
 ```
 

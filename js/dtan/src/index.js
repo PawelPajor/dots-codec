@@ -48,6 +48,8 @@ export class DtanError extends Error {
   }
 }
 
+const nothing = new Uint8Array(0);
+
 // Event types of the c99 reader.
 const NONE = 0;
 const HEADER = 1;
@@ -118,31 +120,30 @@ function check(e, status, offset) {
     throw new DtanError(e.dtan_js_result_code(), offset);
   }
   if (status === OUT_OF_ORDER) {
-    throw new Error('a call out of order: start, put for each frame, finish');
+    throw new Error('a call out of order');
   }
   if (status !== OK) {
     throw new Error(`the writer refused an event: status ${status}`);
   }
 }
 
-// Gives a frame, event by event, to the writer or the composer of an
-// instance. Each status goes to step, with the octets of the event.
-function putFrame(e, to, { clear = false, blocks = [], texts = [] }, step) {
-  step(e.dtan_js_put_frame(to, clear ? 1 : 0));
-  for (const run of blocks) {
-    putRun(e, to, false, run, Uint8Array.from(run.blocks), step);
-  }
-  step(e.dtan_js_put_end(to, END_OF_BLOCKS));
-  for (const run of texts) {
+// The data of a run, in octets.
+function dataOf(run) {
+  if (run.type === 'textRun') {
     if (!run.text.isWellFormed()) {
       throw new TypeError('a text has a lone surrogate');
     }
-    putRun(e, to, true, run, new TextEncoder().encode(run.text), step);
+    return new TextEncoder().encode(run.text);
   }
-  step(e.dtan_js_put_end(to, END_OF_TEXT));
+  return run.blocks instanceof Uint8Array
+    ? run.blocks
+    : Uint8Array.from(run.blocks);
 }
 
-function putRun(e, to, text, { x, y }, data, step) {
+// Gives a run to the writer or the composer of an instance, in chunks. Each
+// status goes to step.
+function putRun(e, to, { type, x, y }, data, step) {
+  const text = type === 'textRun';
   const capacity = e.dtan_js_input_capacity();
 
   step(e.dtan_js_put_run(to, text ? 1 : 0, value(x, 'x'), value(y, 'y'),
@@ -161,6 +162,9 @@ function putRun(e, to, text, { x, y }, data, step) {
     start = end;
   }
 }
+
+const notAnEvent = (event) =>
+  new TypeError(`not an event: type ${event?.type}`);
 
 // The octets of the event the writer of an instance wrote last.
 function written(e) {
@@ -183,20 +187,31 @@ function concat(parts) {
 }
 
 /**
- * A push decoder: give it the stream in pieces of any size, in order.
- * A frame is { clear, blocks: [{ x, y, blocks }], texts: [{ x, y, text }] }.
+ * A push decoder: give it the stream in pieces of any size, in order. It
+ * gives the stream event by event, and holds one run at most, never a
+ * frame. An event is one of
+ *
+ * - { type: 'clear' }, first in its frame, if the frame has one
+ * - { type: 'blockRun', x, y, blocks }, blocks being a Uint8Array
+ * - { type: 'textRun', x, y, text }
+ * - { type: 'endOfFrame' }
  *
  * @example
  * const decoder = new Decoder();
- * for (const frame of decoder.feed(bytes)) { ... }
+ * for (const event of decoder.feed(bytes)) { ... }
  * decoder.finish();
  */
 export class Decoder {
   #e = instance();
-  #frame = null;
-  #run = null;
+  #piece = nothing; // what the instance has not taken yet
+  #run = null; // the run being read
+  #left = 0; // its octets still to come
+  #data = new Uint8Array(64); // its octets so far, reused for each run
+  #size = 0;
+  #utf8 = new TextDecoder('utf-8', { ignoreBOM: true });
+  #error = null;
 
-  /** The header, once read: null before. */
+  /** The header, once fed: null before. */
   header = null;
 
   constructor() {
@@ -204,119 +219,177 @@ export class Decoder {
   }
 
   /**
-   * Reads the next piece of the stream.
+   * Takes the next piece of the stream, and gives its events. They are read
+   * as they are taken, so the piece must not change before that. Events not
+   * taken when the next piece comes are given with those of that piece.
    *
-   * @param {Uint8Array} data
-   * @returns {object[]} the frames it completes
-   * @throws {DtanError} if the stream fails, then at every later call
+   * @param {Uint8Array} piece
+   * @returns {Iterable<object>} the events
+   * @throws {DtanError} where the stream fails, then at every later call
    */
-  feed(data) {
-    const e = this.#e;
-    const capacity = e.dtan_js_input_capacity();
-    const frames = [];
-
-    for (let start = 0; start === 0 || start < data.length;
-      start += capacity) {
-      const piece = data.subarray(start, start + capacity);
-
-      new Uint8Array(e.memory.buffer, e.dtan_js_input() >>> 0,
-        piece.length).set(piece);
-      e.dtan_js_supply(piece.length);
-      for (let type = e.dtan_js_next(); type !== NONE;
-        type = e.dtan_js_next()) {
-        this.#handle(type, frames);
-      }
+  feed(piece) {
+    if (this.#error) {
+      throw this.#error;
     }
-    return frames;
+    this.#piece = this.#piece.length === 0 ? piece : concat([this.#piece, piece]);
+    if (this.header === null) {
+      this.#next(true);
+    }
+    return this.#events();
   }
 
   /**
-   * Ends the input.
+   * Ends the input. Events not taken are dropped.
    *
    * @throws {DtanError} TRUNCATED if the stream has not ended
    */
   finish() {
+    while (this.#next() !== null);
     if (this.#e.dtan_js_finish() === ERROR) {
       this.#fail();
     }
   }
 
-  #fail() {
-    throw new DtanError(this.#e.dtan_js_code(), this.#e.dtan_js_offset());
-  }
-
-  #handle(type, frames) {
-    const e = this.#e;
-
-    switch (type) {
-      case HEADER:
-        this.header = {
-          version: {
-            major: e.dtan_js_major(),
-            minor: e.dtan_js_minor(),
-            update: e.dtan_js_update(),
-          },
-          columns: e.dtan_js_columns(),
-          rows: e.dtan_js_rows(),
-          frameRate: e.dtan_js_frame_rate(),
-        };
-        break;
-      case FRAME:
-        this.#frame = { clear: e.dtan_js_clear() !== 0, blocks: [], texts: [] };
-        break;
-      case RUN:
-        this.#run = { x: e.dtan_js_run_x(), y: e.dtan_js_run_y(), parts: [] };
-        (e.dtan_js_run_text() ? this.#frame.texts : this.#frame.blocks).push(
-          this.#run,
-        );
-        break;
-      case CHUNK:
-        this.#run.parts.push(
-          new Uint8Array(e.memory.buffer, e.dtan_js_chunk() >>> 0,
-            e.dtan_js_chunk_size()).slice(),
-        );
-        break;
-      case END_OF_TEXT:
-        frames.push(this.#done());
-        break;
-      case ERROR:
-        this.#fail();
+  *#events() {
+    for (let event = this.#next(); event !== null; event = this.#next()) {
+      yield event;
     }
   }
 
-  // The frame read, its runs joined.
-  #done() {
-    const { clear, blocks, texts } = this.#frame;
-    const decoder = new TextDecoder();
+  // The next event, or null if the piece ends before it, or, if asked,
+  // once the header is read.
+  #next(untilHeader = false) {
+    const e = this.#e;
 
-    this.#frame = null;
-    this.#run = null;
+    if (this.#error) {
+      throw this.#error;
+    }
+    for (;;) {
+      switch (e.dtan_js_next()) {
+        case NONE:
+          if (this.#piece.length === 0) {
+            return null;
+          }
+          this.#supply();
+          break;
+        case HEADER:
+          this.header = this.#readHeader();
+          if (untilHeader) {
+            return null;
+          }
+          break;
+        case FRAME:
+          if (e.dtan_js_clear()) {
+            return { type: 'clear' };
+          }
+          break;
+        case RUN:
+          this.#run = {
+            type: e.dtan_js_run_text() ? 'textRun' : 'blockRun',
+            x: e.dtan_js_run_x(),
+            y: e.dtan_js_run_y(),
+          };
+          this.#left = e.dtan_js_run_count();
+          this.#size = 0;
+          if (this.#left === 0) {
+            return this.#endRun();
+          }
+          break;
+        case CHUNK:
+          this.#take(new Uint8Array(e.memory.buffer, e.dtan_js_chunk() >>> 0,
+            e.dtan_js_chunk_size()));
+          if (this.#left === 0) {
+            return this.#endRun();
+          }
+          break;
+        case END_OF_TEXT:
+          return { type: 'endOfFrame' };
+        case END_OF_STREAM:
+          this.#piece = nothing; // STR-2
+          break;
+        case ERROR:
+          this.#fail();
+      }
+    }
+  }
+
+  // Gives the instance as much of the piece as it takes.
+  #supply() {
+    const e = this.#e;
+    const part = this.#piece.subarray(0, e.dtan_js_input_capacity());
+
+    new Uint8Array(e.memory.buffer, e.dtan_js_input() >>> 0,
+      part.length).set(part);
+    e.dtan_js_supply(part.length);
+    this.#piece = this.#piece.subarray(part.length);
+  }
+
+  #readHeader() {
+    const e = this.#e;
+
     return {
-      clear,
-      blocks: blocks.map(({ x, y, parts }) => ({ x, y, blocks: concat(parts) })),
-      texts: texts.map(({ x, y, parts }) => ({
-        x,
-        y,
-        text: decoder.decode(concat(parts)),
-      })),
+      version: {
+        major: e.dtan_js_major(),
+        minor: e.dtan_js_minor(),
+        update: e.dtan_js_update(),
+      },
+      columns: e.dtan_js_columns(),
+      rows: e.dtan_js_rows(),
+      frameRate: e.dtan_js_frame_rate(),
     };
+  }
+
+  // Adds a chunk to the run.
+  #take(chunk) {
+    const size = this.#size + chunk.length;
+
+    if (size > this.#data.length) {
+      const larger = new Uint8Array(Math.max(size, 2 * this.#data.length));
+
+      larger.set(this.#data.subarray(0, this.#size));
+      this.#data = larger;
+    }
+    this.#data.set(chunk, this.#size);
+    this.#size = size;
+    this.#left -= chunk.length;
+  }
+
+  #endRun() {
+    const run = this.#run;
+
+    this.#run = null;
+    if (run.type === 'textRun') {
+      run.text = this.#utf8.decode(this.#data.subarray(0, this.#size));
+    } else {
+      run.blocks = this.#data.slice(0, this.#size);
+    }
+    return run;
+  }
+
+  #fail() {
+    this.#error = new DtanError(this.#e.dtan_js_code(),
+      this.#e.dtan_js_offset());
+    throw this.#error;
   }
 }
 
 /**
- * An encoder, in three steps: start, put for each frame, finish. Each
- * gives its octets. A frame that breaks a stream requirement is refused
- * whole, and the encoder stays usable.
+ * An encoder: start, put for each event, finish. Each gives its octets. A
+ * run that breaks a stream requirement is refused, and the encoder can go
+ * on.
  *
  * @example
  * const encoder = new Encoder();
  * out.write(encoder.start({ columns: 16, rows: 4, frameRate: 10 }));
- * out.write(encoder.put({ clear: true, blocks: [], texts: [] }));
+ * out.write(encoder.put({ type: 'clear' }));
+ * out.write(encoder.put({ type: 'endOfFrame' }));
  * out.write(encoder.finish());
  */
 export class Encoder {
   #e = instance();
   #written = 0;
+  #inFrame = false;
+  #inText = false;
 
   constructor() {
     this.#e.dtan_js_writer_init();
@@ -338,27 +411,29 @@ export class Encoder {
   }
 
   /**
-   * Encodes a frame, as Decoder gives it.
+   * Encodes an event, as Decoder gives it. In a frame come a clear, if
+   * any, its block runs, its text runs, then an endOfFrame.
    *
    * @returns {Uint8Array} its octets
-   * @throws {DtanError} if the frame breaks a stream requirement
+   * @throws {DtanError} if a run breaks a stream requirement
    */
-  put(frame) {
+  put(event) {
     const e = this.#e;
     const parts = [];
-    let offset = this.#written;
+    const step = (status) => {
+      check(e, status, this.#written);
+      parts.push(written(e));
+    };
 
     e.dtan_js_save();
     try {
-      putFrame(e, TO_WRITER, frame, (status) => {
-        check(e, status, offset);
-        parts.push(written(e));
-        offset += parts.at(-1).length;
-      });
+      this.#put(event, step);
     } catch (error) {
       e.dtan_js_restore();
       throw error;
     }
+    this.#inFrame = event.type !== 'endOfFrame';
+    this.#inText = event.type === 'textRun';
     return this.#emit(parts);
   }
 
@@ -374,8 +449,34 @@ export class Encoder {
     return this.#emit([written(e)]);
   }
 
+  #put(event, step) {
+    const e = this.#e;
+
+    if (event.type === 'clear') {
+      step(e.dtan_js_put_frame(TO_WRITER, 1));
+      return;
+    }
+    if (!this.#inFrame) {
+      step(e.dtan_js_put_frame(TO_WRITER, 0));
+    }
+    if (!this.#inText && event.type !== 'blockRun') {
+      step(e.dtan_js_put_end(TO_WRITER, END_OF_BLOCKS));
+    }
+    switch (event.type) {
+      case 'blockRun':
+      case 'textRun':
+        putRun(e, TO_WRITER, event, dataOf(event), step);
+        break;
+      case 'endOfFrame':
+        step(e.dtan_js_put_end(TO_WRITER, END_OF_TEXT));
+        break;
+      default:
+        throw notAnEvent(event);
+    }
+  }
+
   #emit(parts) {
-    const octets = concat(parts);
+    const octets = parts.length === 1 ? parts[0] : concat(parts);
 
     this.#written += octets.length;
     return octets;
@@ -383,9 +484,10 @@ export class Encoder {
 }
 
 /**
- * The state of the grid: frames applied, in stream order, to the
- * initial state. A frame that breaks a stream requirement is refused
- * whole, and the state stays as it was.
+ * The state of the grid: events applied, in stream order, to the initial
+ * state. At an endOfFrame, the state is the one the frame leaves. A run
+ * that breaks a stream requirement is refused, and the state stays as it
+ * was.
  */
 export class Composer {
   #e = instance();
@@ -406,27 +508,46 @@ export class Composer {
     if (code !== 0) {
       throw new DtanError(code, 0);
     }
+    // The writer checks each run, from this state: the start of a frame.
+    check(e, e.dtan_js_put_frame(TO_WRITER, 0), 0);
+    e.dtan_js_save();
     this.columns = header.columns;
     this.rows = header.rows;
   }
 
   /**
-   * Applies a frame.
+   * Applies an event.
    *
-   * @param {object} frame a frame, as Decoder gives it
-   * @throws {DtanError} if the frame breaks a stream requirement
+   * @param {object} event an event, as Decoder gives it
+   * @throws {DtanError} if a run breaks a stream requirement
    */
-  apply(frame) {
-    const e = this.#e;
-
-    e.dtan_js_save();
-    try {
-      putFrame(e, TO_WRITER, frame, (status) => check(e, status, 0));
-    } catch (error) {
-      e.dtan_js_restore();
-      throw error;
+  apply(event) {
+    switch (event.type) {
+      case 'clear':
+        this.#e.dtan_js_put_frame(TO_COMPOSER, 1);
+        break;
+      case 'blockRun':
+      case 'textRun':
+        this.#applyRun(event);
+        break;
+      case 'endOfFrame':
+        break;
+      default:
+        throw notAnEvent(event);
     }
-    putFrame(e, TO_COMPOSER, frame, () => {});
+  }
+
+  #applyRun(run) {
+    const e = this.#e;
+    const data = dataOf(run);
+    const step = (status) => check(e, status, 0);
+
+    e.dtan_js_restore();
+    if (run.type === 'textRun') {
+      step(e.dtan_js_put_end(TO_WRITER, END_OF_BLOCKS));
+    }
+    putRun(e, TO_WRITER, run, data, step);
+    putRun(e, TO_COMPOSER, run, data, step);
   }
 
   /**
