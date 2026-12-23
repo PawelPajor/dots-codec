@@ -30,8 +30,6 @@ foreach (Event item in reader.ReadEvents())
 }
 ```
 
-`DtanReader.OpenAsync` and `ReadEventsAsync` do the same asynchronously.
-
 ## Writing
 
 ```csharp

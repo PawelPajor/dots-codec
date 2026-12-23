@@ -43,9 +43,10 @@ Copyright (c) 2026 Pawel Pajor
 
 - csharp
 
-  - `ReadEvents` and `ReadEventsAsync` replace `ReadFrames` and
-    `ReadFramesAsync`: they give one event at a time, a `Clear`, a run or an
-    `EndOfFrame`, and the reader holds one run at most. `Frame` is removed.
+  - `ReadEvents` replaces `ReadFrames`: it gives one event at a time, a
+    `Clear`, a run or an `EndOfFrame`, and the reader holds one run at most.
+    `Frame` is removed.
+  - The async versions of the reader's and writer's methods are removed.
   - `Composer.Apply` and the writers take an event, and check each run when
     its turn comes.
   - The readers and writers use their `Stream` one octet at a time, without

@@ -5,7 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Threading.Tasks;
 using Xunit;
 
 namespace Dots.Tests;
@@ -74,14 +73,12 @@ public class ApiTests
     }
 
     [Fact]
-    public async Task TheReaderTakesNoOctetAhead()
+    public void TheReaderTakesNoOctetAhead()
     {
         // A header of 10 octets, a run of 6, the end of the frame, end-of-stream, and more.
         byte[] stream = [.. "dots"u8, 0, 3, 0, 4, 2, 0, 2, 0, 0, 2, 1, 2, 0xFE, 0xFF, 1, 2, 3];
         MemoryStream input = new(stream);
-        MemoryStream asyncInput = new(stream);
         List<long> positions = [];
-        List<long> asyncPositions = [];
 
         using (DotsReader reader = DotsReader.Open(input, leaveOpen: true))
         {
@@ -89,40 +86,20 @@ public class ApiTests
             positions.AddRange(reader.ReadEvents().Select(_ => input.Position));
             positions.Add(input.Position);
         }
-        await using (DotsReader reader = await DotsReader.OpenAsync(asyncInput, leaveOpen: true, TestContext.Current.CancellationToken))
-        {
-            asyncPositions.Add(asyncInput.Position);
-            await foreach (Event _ in reader.ReadEventsAsync(TestContext.Current.CancellationToken))
-            {
-                asyncPositions.Add(asyncInput.Position);
-            }
-            asyncPositions.Add(asyncInput.Position);
-        }
         Assert.Equal([10, 16, 17, 18], positions);
-        Assert.Equal(positions, asyncPositions);
     }
 
     [Fact]
-    public async Task SyncAndAsyncWriteTheSame()
+    public void EventsAreReadAsWritten()
     {
         Event[] events = [new Clear(), Blocks(1, 0x39, 0xFF), Blocks(0), End, End];
         MemoryStream output = new();
-        MemoryStream asyncOutput = new();
 
         using (DotsWriter writer = DotsWriter.Create(output, Grid))
         {
             Array.ForEach(events, writer.Write);
             writer.Complete();
         }
-        await using (DotsWriter writer = await DotsWriter.CreateAsync(asyncOutput, Grid, cancellationToken: TestContext.Current.CancellationToken))
-        {
-            foreach (Event item in events)
-            {
-                await writer.WriteAsync(item, TestContext.Current.CancellationToken);
-            }
-            await writer.CompleteAsync(TestContext.Current.CancellationToken);
-        }
-        Assert.Equal(output.ToArray(), asyncOutput.ToArray());
         Assert.Equal(
             events.Select(SpecTests.Show),
             DotsReader.Open(new MemoryStream(output.ToArray())).ReadEvents().Select(SpecTests.Show));
@@ -154,18 +131,18 @@ public class ApiTests
     }
 
     [Fact]
-    public async Task OnlyCompleteEndsTheStream()
+    public void OnlyCompleteEndsTheStream()
     {
         MemoryStream output = new();
 
-        await using (DotsWriter writer = await DotsWriter.CreateAsync(output, Grid, leaveOpen: true, TestContext.Current.CancellationToken))
+        using (DotsWriter writer = DotsWriter.Create(output, Grid, leaveOpen: true))
         {
-            await writer.WriteAsync(Blocks(0, 0x39), TestContext.Current.CancellationToken);
+            writer.Write(Blocks(0, 0x39));
         }
         Assert.NotEqual(0xFF, output.ToArray()[^1]);
 
-        DotsException error = await Assert.ThrowsAsync<DotsException>(
-            () => SpecTests.ReadAll(output.ToArray(), Mode.Async));
+        DotsException error = Assert.Throws<DotsException>(
+            () => SpecTests.ReadAll(output.ToArray()));
 
         Assert.Equal(DotsErrorCode.Truncated, error.Code);
     }

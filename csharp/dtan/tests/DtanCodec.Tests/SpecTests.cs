@@ -7,19 +7,11 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
-using System.Threading.Tasks;
 using Tomlyn;
 using Tomlyn.Model;
 using Xunit;
 
 namespace Dtan.Tests;
-
-/// <summary>How a test hands the stream to the reader.</summary>
-public enum Mode
-{
-    Sync,
-    Async,
-}
 
 /// <summary>The validation suite and the examples of the specification.</summary>
 public class SpecTests
@@ -28,20 +20,20 @@ public class SpecTests
         .GetCustomAttributes<AssemblyMetadataAttribute>()
         .Single(attribute => attribute.Key == "Spec").Value!;
 
-    public static TheoryData<string, Mode> Accept => Cases("accept");
+    public static TheoryData<string> Accept => Cases("accept");
 
-    public static TheoryData<string, Mode> Reject => Cases("reject");
+    public static TheoryData<string> Reject => Cases("reject");
 
     public static TheoryData<string> Streams => new(
         Names("dtan/validation-suite/accept").Concat(Names("dtan/examples")));
 
     [Theory]
     [MemberData(nameof(Accept))]
-    public async Task AcceptCase(string name, Mode mode)
+    public void AcceptCase(string name)
     {
         string path = Path.Combine(Spec, "dtan/validation-suite/accept", name);
         TomlTable header = (TomlTable)Meta(path)["header"];
-        (Header read, List<Event> events) = await ReadAll(File.ReadAllBytes(path + ".dtan"), mode);
+        (Header read, List<Event> events) = ReadAll(File.ReadAllBytes(path + ".dtan"));
 
         Assert.Equal((string)header["dtan-version"], read.Version.ToString());
         Assert.Equal((ulong)(long)header["columns"], read.Columns);
@@ -52,12 +44,12 @@ public class SpecTests
 
     [Theory]
     [MemberData(nameof(Reject))]
-    public async Task RejectCase(string name, Mode mode)
+    public void RejectCase(string name)
     {
         string path = Path.Combine(Spec, "dtan/validation-suite/reject", name);
         TomlTable meta = Meta(path);
-        DtanException error = await Assert.ThrowsAsync<DtanException>(
-            () => ReadAll(File.ReadAllBytes(path + ".dtan"), mode));
+        DtanException error = Assert.Throws<DtanException>(
+            () => ReadAll(File.ReadAllBytes(path + ".dtan")));
 
         Assert.Equal((string)meta["code"], Snake(error.Code));
         Assert.Equal((long)meta["offset"], error.Offset);
@@ -65,9 +57,9 @@ public class SpecTests
 
     [Theory]
     [MemberData(nameof(Streams))]
-    public async Task RoundTrip(string path)
+    public void RoundTrip(string path)
     {
-        (Header header, List<Event> events) = await ReadAll(File.ReadAllBytes(path), Mode.Sync);
+        (Header header, List<Event> events) = ReadAll(File.ReadAllBytes(path));
         MemoryStream output = new();
 
         using (DtanWriter writer = DtanWriter.Create(output, header, leaveOpen: true))
@@ -79,31 +71,17 @@ public class SpecTests
             writer.Complete();
         }
 
-        (Header again, List<Event> eventsAgain) = await ReadAll(output.ToArray(), Mode.Sync);
+        (Header again, List<Event> eventsAgain) = ReadAll(output.ToArray());
 
         Assert.Equal(header, again);
         Assert.Equal(events.Select(Show), eventsAgain.Select(Show));
     }
 
-    internal static async Task<(Header, List<Event>)> ReadAll(byte[] bytes, Mode mode)
+    internal static (Header, List<Event>) ReadAll(byte[] bytes)
     {
-        List<Event> events = [];
+        using DtanReader reader = DtanReader.Open(new MemoryStream(bytes));
 
-        if (mode == Mode.Async)
-        {
-            await using DtanReader reader = await DtanReader.OpenAsync(new MemoryStream(bytes));
-
-            await foreach (Event item in reader.ReadEventsAsync())
-            {
-                events.Add(item);
-            }
-            return (reader.Header, events);
-        }
-
-        using DtanReader syncReader = DtanReader.Open(new MemoryStream(bytes));
-
-        events.AddRange(syncReader.ReadEvents());
-        return (syncReader.Header, events);
+        return (reader.Header, [.. reader.ReadEvents()]);
     }
 
     /// <summary>An event as text, since records compare arrays by reference.</summary>
@@ -114,19 +92,8 @@ public class SpecTests
         _ => item.GetType().Name,
     };
 
-    private static TheoryData<string, Mode> Cases(string kind)
-    {
-        TheoryData<string, Mode> data = [];
-
-        foreach (string path in Names("dtan/validation-suite/" + kind))
-        {
-            foreach (Mode mode in Enum.GetValues<Mode>())
-            {
-                data.Add(Path.GetFileNameWithoutExtension(path), mode);
-            }
-        }
-        return data;
-    }
+    private static TheoryData<string> Cases(string kind) =>
+        new(Names("dtan/validation-suite/" + kind).Select(path => Path.GetFileNameWithoutExtension(path)));
 
     private static IEnumerable<string> Names(string directory) =>
         Directory.GetFiles(Path.Combine(Spec, directory), "*.dtan").Order(StringComparer.Ordinal);
