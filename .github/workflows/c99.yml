@@ -13,20 +13,20 @@ permissions:
 
 jobs:
   test:
-    name: ${{ matrix.flavour }} ${{ matrix.os }} ${{ matrix.cc || 'default' }}
+    name: ${{ matrix.flavour }} ${{ matrix.os }} ${{ matrix.cc }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { flavour: dots, os: ubuntu-latest, cc: gcc }
-          - { flavour: dots, os: ubuntu-latest, cc: clang }
-          - { flavour: dots, os: macos-latest }
-          - { flavour: dots, os: windows-latest }
-          - { flavour: dtan, os: ubuntu-latest, cc: gcc }
-          - { flavour: dtan, os: ubuntu-latest, cc: clang }
-          - { flavour: dtan, os: macos-latest }
-          - { flavour: dtan, os: windows-latest }
+        flavour: [dots, dtan]
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        cc: [default, clang] # the default on ubuntu is GCC
+        exclude:
+          - { os: macos-latest, cc: clang }
+          - { os: windows-latest, cc: clang }
+          # macOS runners are few, so pull requests don't wait for them: they
+          # test a change once it is on main.
+          - os: ${{ github.event_name == 'pull_request' && 'macos-latest' || '' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -34,7 +34,7 @@ jobs:
       - name: Check that ${{ matrix.flavour }}.h is generated from src
         run: cmake -DCHECK=ON -P c99/${{ matrix.flavour }}/cmake/amalgamate.cmake
       - name: Configure
-        run: cmake -S c99/${{ matrix.flavour }} -B build ${{ matrix.cc && format('-DCMAKE_C_COMPILER={0}', matrix.cc) || '' }}
+        run: cmake -S c99/${{ matrix.flavour }} -B build ${{ matrix.cc != 'default' && format('-DCMAKE_C_COMPILER={0}', matrix.cc) || '' }}
       - name: Build
         run: cmake --build build --config Debug
       - name: Test
@@ -43,6 +43,6 @@ jobs:
         run: cmake --install build --config Debug --prefix "${{ github.workspace }}/install"
       - name: Test the installed package
         run: |
-          cmake -S c99/${{ matrix.flavour }}/tests/package -B build-package -DCMAKE_PREFIX_PATH="${{ github.workspace }}/install" ${{ matrix.cc && format('-DCMAKE_C_COMPILER={0}', matrix.cc) || '' }}
+          cmake -S c99/${{ matrix.flavour }}/tests/package -B build-package -DCMAKE_PREFIX_PATH="${{ github.workspace }}/install" ${{ matrix.cc != 'default' && format('-DCMAKE_C_COMPILER={0}', matrix.cc) || '' }}
           cmake --build build-package --config Debug
           ctest --test-dir build-package -C Debug --output-on-failure

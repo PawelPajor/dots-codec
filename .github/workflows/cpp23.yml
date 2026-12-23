@@ -13,32 +13,32 @@ permissions:
 
 jobs:
   test:
-    name: ${{ matrix.flavour }} ${{ matrix.os }} ${{ matrix.cxx || 'default' }}
+    name: ${{ matrix.flavour }} ${{ matrix.os }} ${{ matrix.cxx }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        flavour: [dots, dtan]
+        os: [ubuntu-latest, macos-latest, windows-latest]
         # Clang before 19 cannot use the std::expected of libstdc++.
-        include:
-          - { flavour: dots, os: ubuntu-latest, cxx: g++ }
-          - { flavour: dots, os: ubuntu-latest, cxx: clang++-19, apt: clang-19 }
-          - { flavour: dots, os: macos-latest }
-          - { flavour: dots, os: windows-latest }
-          - { flavour: dtan, os: ubuntu-latest, cxx: g++ }
-          - { flavour: dtan, os: ubuntu-latest, cxx: clang++-19, apt: clang-19 }
-          - { flavour: dtan, os: macos-latest }
-          - { flavour: dtan, os: windows-latest }
+        cxx: [default, clang++-19] # the default on ubuntu is GCC
+        exclude:
+          - { os: macos-latest, cxx: clang++-19 }
+          - { os: windows-latest, cxx: clang++-19 }
+          # macOS runners are few, so pull requests don't wait for them: they
+          # test a change once it is on main.
+          - os: ${{ github.event_name == 'pull_request' && 'macos-latest' || '' }}
     steps:
       - uses: actions/checkout@v5
         with:
           submodules: true
       - name: Install the compiler
-        if: matrix.apt
-        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.apt }}
+        if: matrix.cxx == 'clang++-19'
+        run: sudo apt-get update && sudo apt-get install -y clang-19
       - name: Check that ${{ matrix.flavour }}.hpp is generated from src
         run: cmake -DCHECK=ON -P cpp23/${{ matrix.flavour }}/cmake/amalgamate.cmake
       - name: Configure
-        run: cmake -S cpp23/${{ matrix.flavour }} -B build ${{ matrix.cxx && format('-DCMAKE_CXX_COMPILER={0}', matrix.cxx) || '' }}
+        run: cmake -S cpp23/${{ matrix.flavour }} -B build ${{ matrix.cxx != 'default' && format('-DCMAKE_CXX_COMPILER={0}', matrix.cxx) || '' }}
       - name: Build
         run: cmake --build build --config Debug
       - name: Test
@@ -47,6 +47,6 @@ jobs:
         run: cmake --install build --config Debug --prefix "${{ github.workspace }}/install"
       - name: Test the installed package
         run: |
-          cmake -S cpp23/${{ matrix.flavour }}/tests/package -B build-package -DCMAKE_PREFIX_PATH="${{ github.workspace }}/install" ${{ matrix.cxx && format('-DCMAKE_CXX_COMPILER={0}', matrix.cxx) || '' }}
+          cmake -S cpp23/${{ matrix.flavour }}/tests/package -B build-package -DCMAKE_PREFIX_PATH="${{ github.workspace }}/install" ${{ matrix.cxx != 'default' && format('-DCMAKE_CXX_COMPILER={0}', matrix.cxx) || '' }}
           cmake --build build-package --config Debug
           ctest --test-dir build-package -C Debug --output-on-failure
