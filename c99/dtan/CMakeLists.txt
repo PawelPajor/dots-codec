@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Pawel Pajor
 
 cmake_minimum_required(VERSION 3.21)
-project(dtan_stream_c99 VERSION 0.3.0 LANGUAGES C)
+project(dtan_stream_c99 VERSION 0.3.2 LANGUAGES C)
 
 include(GNUInstallDirs)
 
