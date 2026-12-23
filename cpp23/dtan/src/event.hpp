@@ -13,18 +13,18 @@
 namespace dtan {
 
 /// A clear: the frame it begins starts from the initial state.
-struct clear {
-  friend auto operator==(const clear &, const clear &) -> bool = default;
+struct clear_t {
+  friend auto operator==(const clear_t &, const clear_t &) -> bool = default;
 };
 
 /// The end of a frame.
-struct end_of_frame {
-  friend auto operator==(const end_of_frame &, const end_of_frame &)
+struct end_of_frame_t {
+  friend auto operator==(const end_of_frame_t &, const end_of_frame_t &)
       -> bool = default;
 };
 
 /// A part of a frame, in stream order: a clear, if the frame has one, then
 /// each run, then the end of the frame.
-using event = std::variant<clear, block_run, text_run, end_of_frame>;
+using event_t = std::variant<clear_t, block_run_t, text_run_t, end_of_frame_t>;
 
 } // namespace dtan

@@ -46,7 +46,7 @@ auto decimal(std::string_view text) -> std::optional<std::uint64_t> {
 }
 
 // dtan-version: "major.minor.update".
-auto version(std::string_view text) -> std::optional<dtan::version> {
+auto version(std::string_view text) -> std::optional<dtan::version_t> {
   std::uint64_t parts[3] = {};
 
   for (int i = 0; i < 3; ++i) {
@@ -64,11 +64,11 @@ auto version(std::string_view text) -> std::optional<dtan::version> {
     parts[i] = *part;
     text.remove_prefix(i < 2 ? dot + 1 : dot);
   }
-  return dtan::version{parts[0], parts[1], parts[2]};
+  return dtan::version_t{parts[0], parts[1], parts[2]};
 }
 
 // The [header] of an accept case's .meta.
-auto meta_header(const toml::table &meta) -> std::optional<dtan::header> {
+auto meta_header(const toml::table &meta) -> std::optional<dtan::header_t> {
   const toml::node_view<const toml::node> h = meta["header"];
   const auto dtan_version = h["dtan-version"].value_exact<std::string>();
   const auto columns = h["columns"].value_exact<std::int64_t>();
@@ -86,7 +86,7 @@ auto meta_header(const toml::table &meta) -> std::optional<dtan::header> {
   if (!v || !rate) {
     return std::nullopt;
   }
-  return dtan::header{
+  return dtan::header_t{
       *v,
       {static_cast<std::uint64_t>(*columns), static_cast<std::uint64_t>(*rows)},
       *rate};
@@ -110,75 +110,75 @@ auto utf8(char32_t c, std::string &out) -> void {
   }
 }
 
-struct outcome {
-  std::optional<dtan::header> header;
-  std::vector<dtan::event> events;
-  dtan::error result;
+struct outcome_t {
+  std::optional<dtan::header_t> header_;
+  std::vector<dtan::event_t> events_;
+  dtan::error_t result_;
 };
 
 // Decodes the stream.
-auto decode(std::span<const std::byte> stream) -> outcome {
-  dtan::decoder decoder;
-  outcome o{std::nullopt, {}, {dtan::code::ok, 0}};
+auto decode(std::span<const std::byte> stream) -> outcome_t {
+  dtan::decoder_t decoder;
+  outcome_t o{std::nullopt, {}, {dtan::code::ok, 0}};
 
   for (const std::byte octet : stream) {
     auto got = decoder.feed(octet);
 
     if (!got) {
-      o.result = got.error();
+      o.result_ = got.error();
       break;
     }
     if (*got) {
-      o.events.push_back(std::move(**got));
+      o.events_.push_back(std::move(**got));
     }
   }
-  if (o.result.reason == dtan::code::ok) {
+  if (o.result_.reason_ == dtan::code::ok) {
     if (auto end = decoder.finish(); !end) {
-      o.result = end.error();
+      o.result_ = end.error();
     }
   }
-  o.header = decoder.stream_header();
+  o.header_ = decoder.stream_header();
   return o;
 }
 
-auto surface(const outcome &o) -> std::string {
+auto surface(const outcome_t &o) -> std::string {
   std::string out;
-  auto composer = dtan::composer::create(*o.header);
+  auto composer = dtan::composer_t::create(*o.header_);
 
   if (!composer) {
     return "composer refused the header";
   }
-  for (const dtan::event &e : o.events) {
+  for (const dtan::event_t &e : o.events_) {
     if (!composer->apply(e)) {
       return "composer refused an event";
     }
-    if (!std::holds_alternative<dtan::end_of_frame>(e)) {
+    if (!std::holds_alternative<dtan::end_of_frame_t>(e)) {
       continue;
     }
-    for (const dtan::cell &c : composer->cells()) {
-      utf8(c.character != 0 ? c.character : dtan::braille(c.block), out);
+    for (const dtan::cell_t &c : composer->cells()) {
+      utf8(c.character_ != 0 ? c.character_ : dtan::braille(c.block_), out);
     }
   }
   return out;
 }
 
-auto encode(const outcome &o) -> std::vector<std::byte> {
+auto encode(const outcome_t &o) -> std::vector<std::byte> {
   std::vector<std::byte> out;
-  dtan::encoder encoder;
+  dtan::encoder_t encoder;
 
-  if (!encoder.start(*o.header, std::back_inserter(out))) {
+  if (!encoder.start(*o.header_, std::back_inserter(out))) {
     return {};
   }
 
-  dtan::frame frame{};
+  dtan::frame_t frame{};
 
-  for (const dtan::event &e : o.events) {
-    if (std::holds_alternative<dtan::clear>(e)) {
-      frame.clear = true;
-    } else if (const auto *run = std::get_if<dtan::block_run>(&e)) {
-      frame.block_layer.push_back(*run);
-    } else if (const auto *run = std::get_if<dtan::text_run>(&e)) {
-      frame.text_layer.push_back(*run);
+  for (const dtan::event_t &e : o.events_) {
+    if (std::holds_alternative<dtan::clear_t>(e)) {
+      frame.clear_ = true;
+    } else if (const auto *run = std::get_if<dtan::block_run_t>(&e)) {
+      frame.block_layer_.push_back(*run);
+    } else if (const auto *run = std::get_if<dtan::text_run_t>(&e)) {
+      frame.text_layer_.push_back(*run);
     } else {
       if (!encoder.put(frame, std::back_inserter(out))) {
         return {};
@@ -218,12 +218,12 @@ auto main(int argc, char **argv) -> int {
 
   const std::string bytes = read(base.string() + ".dtan");
   const std::span<const std::byte> stream = std::as_bytes(std::span(bytes));
-  const outcome decoded = decode(stream);
+  const outcome_t decoded = decode(stream);
 
   if (reject) {
     const std::string got =
-        std::string(dtan::code_name(decoded.result.reason)) + " at " +
-        std::to_string(decoded.result.offset);
+        std::string(dtan::code_name(decoded.result_.reason_)) + " at " +
+        std::to_string(decoded.result_.offset_);
     const auto code = meta["code"].value_exact<std::string>();
     const auto offset = meta["offset"].value_exact<std::int64_t>();
 
@@ -236,9 +236,9 @@ auto main(int argc, char **argv) -> int {
 
     return got == want ? 0 : fail(got + ", want " + want);
   }
-  if (decoded.result.reason != dtan::code::ok) {
-    return fail(std::string(dtan::code_name(decoded.result.reason)) + " at " +
-                std::to_string(decoded.result.offset));
+  if (decoded.result_.reason_ != dtan::code::ok) {
+    return fail(std::string(dtan::code_name(decoded.result_.reason_)) + " at " +
+                std::to_string(decoded.result_.offset_));
   }
   if (accept) {
     const auto want = meta_header(meta);
@@ -246,7 +246,7 @@ auto main(int argc, char **argv) -> int {
     if (!want || meta.contains("code")) {
       return fail("an accept case's .meta without a well-formed [header]");
     }
-    if (decoded.header != want) {
+    if (decoded.header_ != want) {
       return fail("header differs");
     }
   }

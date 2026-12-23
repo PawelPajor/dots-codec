@@ -7,11 +7,13 @@ Copyright (c) 2026 Pawel Pajor
 
 ## cpp23/0.3.2 (unreleased)
 
-- `decoder::feed` gives one event at a time, a `clear`, a run or an
-  `end_of_frame`, not a whole frame: the decoder holds one run at most.
+- Every type and alias but an `enum class` ends in `_t`, and every field
+  in `_`: `decoder` is `decoder_t`, `run.position` is `run.position_`.
+- `decoder_t::feed` gives one event at a time, a `clear_t`, a run or an
+  `end_of_frame_t`, not a whole frame: the decoder holds one run at most.
   An error comes after the events before it in its frame.
-- `composer::apply` takes an event, not a frame.
-- `encoder::put` checks each run when its turn comes, not the whole
+- `composer_t::apply` takes an event, not a frame.
+- `encoder_t::put` checks each run when its turn comes, not the whole
   frame first: the runs before a refused one are written. After a
   refused run, the encoder refuses every call.
 

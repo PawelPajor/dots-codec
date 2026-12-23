@@ -27,7 +27,7 @@ namespace dots {
 
 /// Reads a stream fed octet by octet, in order. Holds one run at most, never
 /// a frame.
-class decoder {
+class decoder_t {
 public:
   /// Reads the next octet of the stream. After end-of-stream, ignores it
   /// (STR-2); after an error, gives the error again.
@@ -35,8 +35,8 @@ public:
   /// @param octet the next octet of the stream
   /// @return the event that ends at this octet, or nothing if none does, or
   /// the error of the stream
-  auto feed(std::byte octet) -> std::expected<std::optional<event>, error> {
-    std::optional<event> ended;
+  auto feed(std::byte octet) -> std::expected<std::optional<event_t>, error_t> {
+    std::optional<event_t> ended;
 
     step(std::to_integer<std::uint8_t>(octet), ended);
     ++offset_;
@@ -52,7 +52,7 @@ public:
   ///
   /// @return nothing, or TRUNCATED if the stream has not ended, or the
   /// error of the stream
-  auto finish() -> std::expected<void, error> {
+  auto finish() -> std::expected<void, error_t> {
 
     if (state_ != state::ended && state_ != state::failed) {
       fail(code::truncated, offset_);
@@ -68,7 +68,7 @@ public:
   /// The header of the stream.
   ///
   /// @return the header, once read
-  auto stream_header() const noexcept -> const std::optional<header> & {
+  auto stream_header() const noexcept -> const std::optional<header_t> & {
     return header_;
   }
 
@@ -98,24 +98,24 @@ private:
 
   state state_ = state::fourcc;
   std::uint64_t offset_ = 0; // of the octet being read
-  std::optional<error> failure_;
-  std::optional<header> header_;
-  header fields_{};
+  std::optional<error_t> failure_;
+  std::optional<header_t> header_;
+  header_t fields_{};
   header_field_offset field_offset_{header_field_offset::major};
-  detail::leb128_reader leb128_;
+  detail::leb128_reader_t leb128_;
   std::uint64_t leb128_offset_ = 0;
-  coordinate_2d position_{};
+  coordinate_2d_t position_{};
   std::uint64_t remaining_ = 0; // octets of the run still to come
   std::vector<std::uint8_t> blocks_;
 
   auto fail(code c, std::uint64_t offset) -> void {
-    failure_ = error{c, offset};
+    failure_ = error_t{c, offset};
     state_ = state::failed;
   }
 
   // A leb128 octet: its value once it ends, or nothing.
   auto leb128(std::uint8_t octet) -> std::optional<std::uint64_t> {
-    if (leb128_.shift == 0) {
+    if (leb128_.shift_ == 0) {
       leb128_offset_ = offset_;
     }
 
@@ -125,22 +125,22 @@ private:
       return std::nullopt;
     }
 
-    const detail::leb128_reader done = std::exchange(leb128_, {});
+    const detail::leb128_reader_t done = std::exchange(leb128_, {});
 
     if (s == detail::step::invalid) {
       fail(code::malformed, offset_);
       return std::nullopt;
     }
 
-    if (done.too_large) {
+    if (done.too_large_) {
       fail(code::too_large, leb128_offset_);
       return std::nullopt;
     }
 
-    return done.value;
+    return done.value_;
   }
 
-  auto step(std::uint8_t octet, std::optional<event> &ended) -> void {
+  auto step(std::uint8_t octet, std::optional<event_t> &ended) -> void {
 
     switch (state_) {
 
@@ -189,7 +189,7 @@ private:
     switch (field_offset_) {
 
     case header_field_offset::major:
-      fields_.dots_version.major = value;
+      fields_.dots_version_.major_ = value;
       field_offset_ = header_field_offset::minor;
       if (value != spec_major) {
         fail(code::unsupported_version, leb128_offset_);
@@ -197,7 +197,7 @@ private:
       return;
 
     case header_field_offset::minor:
-      fields_.dots_version.minor = value;
+      fields_.dots_version_.minor_ = value;
       field_offset_ = header_field_offset::update;
       if (value != spec_minor) {
         fail(code::unsupported_version, leb128_offset_);
@@ -205,12 +205,12 @@ private:
       return;
 
     case header_field_offset::update:
-      fields_.dots_version.update = value;
+      fields_.dots_version_.update_ = value;
       field_offset_ = header_field_offset::width;
       return;
 
     case header_field_offset::width:
-      fields_.dimensions.x = value;
+      fields_.dimensions_.x_ = value;
       field_offset_ = header_field_offset::height;
       if (value == 0) {
         fail(code::invalid_value, leb128_offset_);
@@ -218,17 +218,17 @@ private:
       return;
 
     case header_field_offset::height:
-      fields_.dimensions.y = value;
+      fields_.dimensions_.y_ = value;
       field_offset_ = header_field_offset::frame_rate;
       if (value == 0) {
         fail(code::invalid_value, leb128_offset_);
-      } else if (fields_.dimensions.x > (UINT64_MAX / value)) {
+      } else if (fields_.dimensions_.x_ > (UINT64_MAX / value)) {
         fail(code::too_large, leb128_offset_);
       }
       return;
 
     case header_field_offset::frame_rate:
-      fields_.frame_rate = value;
+      fields_.frame_rate_ = value;
       field_offset_ = header_field_offset::invalid;
       header_ = fields_;
       state_ = state::frame_start;
@@ -240,7 +240,7 @@ private:
     }
   }
 
-  auto frame_start(std::uint8_t octet, std::optional<event> &ended) -> void {
+  auto frame_start(std::uint8_t octet, std::optional<event_t> &ended) -> void {
 
     switch (octet) {
 
@@ -249,7 +249,7 @@ private:
       return;
 
     case detail::token_clear:
-      ended = clear{};
+      ended = clear_t{};
       state_ = state::runs;
       return;
 
@@ -266,24 +266,24 @@ private:
   }
 
   // An octet where a run or end-of-blocks comes.
-  auto runs(std::uint8_t octet, std::optional<event> &ended) -> void {
+  auto runs(std::uint8_t octet, std::optional<event_t> &ended) -> void {
     if (octet == detail::token_start_of_run) {
       state_ = state::run_x;
     } else if (octet != detail::token_end_of_blocks) {
       fail(code::malformed, offset_);
     } else {
-      ended = end_of_frame{};
+      ended = end_of_frame_t{};
       state_ = state::frame_start;
     }
   }
 
-  auto run_field(std::uint64_t value, std::optional<event> &ended) -> void {
+  auto run_field(std::uint64_t value, std::optional<event_t> &ended) -> void {
 
     switch (state_) {
 
     case state::run_x:
-      position_.x = value;
-      if (value >= header_->dimensions.x) {
+      position_.x_ = value;
+      if (value >= header_->dimensions_.x_) {
         fail(code::outside_grid, leb128_offset_);
         return;
       }
@@ -291,8 +291,8 @@ private:
       return;
 
     case state::run_y:
-      position_.y = value;
-      if (value >= header_->dimensions.y) {
+      position_.y_ = value;
+      if (value >= header_->dimensions_.y_) {
         fail(code::outside_grid, leb128_offset_);
         return;
       }
@@ -313,8 +313,8 @@ private:
     }
   }
 
-  auto run_data(std::uint8_t octet, std::optional<event> &ended) -> void {
-    if (blocks_.size() >= header_->dimensions.x - position_.x) {
+  auto run_data(std::uint8_t octet, std::optional<event_t> &ended) -> void {
+    if (blocks_.size() >= header_->dimensions_.x_ - position_.x_) {
       fail(code::outside_grid, offset_);
       return;
     }
@@ -325,8 +325,8 @@ private:
     }
   }
 
-  auto end_run(std::optional<event> &ended) -> void {
-    ended = run{position_, std::exchange(blocks_, {})};
+  auto end_run(std::optional<event_t> &ended) -> void {
+    ended = run_t{position_, std::exchange(blocks_, {})};
     state_ = state::runs;
   }
 };

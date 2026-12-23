@@ -27,9 +27,9 @@
  * [DOTS](https://github.com/PawelPajor/dots-stream) streams in one
  * header, dots.hpp: standard library only.
  *
- * A dots::decoder reads a stream event by event, one run at a time, a
- * dots::composer applies the events to the state of the grid, and a
- * dots::encoder writes frames.
+ * A dots::decoder_t reads a stream event by event, one run at a time, a
+ * dots::composer_t applies the events to the state of the grid, and a
+ * dots::encoder_t writes frames.
  *
  * Examples:
  *

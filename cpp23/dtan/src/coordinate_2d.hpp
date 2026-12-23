@@ -11,11 +11,11 @@
 namespace dtan {
 
 /// 2D coordinates (Section 4.4).
-struct coordinate_2d {
-  std::uint64_t x; ///< the column
-  std::uint64_t y; ///< the row
+struct coordinate_2d_t {
+  std::uint64_t x_; ///< the column
+  std::uint64_t y_; ///< the row
 
-  friend auto operator==(const coordinate_2d &, const coordinate_2d &)
+  friend auto operator==(const coordinate_2d_t &, const coordinate_2d_t &)
       -> bool = default;
 };
 

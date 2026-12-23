@@ -41,14 +41,14 @@ void append_utf8(std::string &out, char32_t point) {
 }
 
 // Prints the cells, one line per row.
-void print(std::span<const dtan::cell> cells, std::size_t columns) {
+void print(std::span<const dtan::cell_t> cells, std::size_t columns) {
   std::string out;
 
   for (std::size_t i = 0; i < cells.size(); ++i) {
-    const dtan::cell &cell = cells[i];
+    const dtan::cell_t &cell = cells[i];
 
-    append_utf8(out, cell.character != 0 ? cell.character
-                                         : dtan::braille(cell.block));
+    append_utf8(out, cell.character_ != 0 ? cell.character_
+                                          : dtan::braille(cell.block_));
     if ((i + 1) % columns == 0) {
       out += '\n';
     }
@@ -57,9 +57,9 @@ void print(std::span<const dtan::cell> cells, std::size_t columns) {
 }
 
 // Prints what went wrong.
-int report(const dtan::error &error) {
-  std::cerr << "ill-formed: " << dtan::code_name(error.reason) << " at offset "
-            << error.offset << '\n';
+int report(const dtan::error_t &error) {
+  std::cerr << "ill-formed: " << dtan::code_name(error.reason_) << " at offset "
+            << error.offset_ << '\n';
   return EXIT_FAILURE;
 }
 
@@ -67,8 +67,8 @@ int report(const dtan::error &error) {
 // each octet: the event that ends at it, if any. Stops when done returns
 // true, at an error, or at the end of the file.
 template <class Done>
-std::expected<void, dtan::error> feed_until(std::istream &file,
-                                            dtan::decoder &decoder, Done done) {
+std::expected<void, dtan::error_t>
+feed_until(std::istream &file, dtan::decoder_t &decoder, Done done) {
   for (char octet; file.get(octet);) {
     const auto event = decoder.feed(static_cast<std::byte>(octet));
 
@@ -99,11 +99,11 @@ int main(int argc, char **argv) {
     return EXIT_FAILURE;
   }
 
-  dtan::decoder decoder;
+  dtan::decoder_t decoder;
 
   // The header.
   const auto header_read = feed_until(
-      file, decoder, [&](const std::optional<dtan::event> &) -> bool {
+      file, decoder, [&](const std::optional<dtan::event_t> &) -> bool {
         return decoder.stream_header().has_value();
       });
 
@@ -113,18 +113,18 @@ int main(int argc, char **argv) {
 
   // The frames, if the file holds the whole header. The decoder has checked
   // the header and each run, so the composer accepts them.
-  if (const std::optional<dtan::header> &header = decoder.stream_header()) {
-    dtan::composer composer = *dtan::composer::create(*header);
-    const auto columns = static_cast<std::size_t>(header->dimensions.x);
+  if (const std::optional<dtan::header_t> &header = decoder.stream_header()) {
+    dtan::composer_t composer = *dtan::composer_t::create(*header);
+    const auto columns = static_cast<std::size_t>(header->dimensions_.x_);
 
     const auto frames_read = feed_until(
-        file, decoder, [&](const std::optional<dtan::event> &event) -> bool {
+        file, decoder, [&](const std::optional<dtan::event_t> &event) -> bool {
           if (event) {
             auto expected = composer.apply(*event);
             assert(expected);
             (void)expected;
 
-            if (std::holds_alternative<dtan::end_of_frame>(*event)) {
+            if (std::holds_alternative<dtan::end_of_frame_t>(*event)) {
               std::cout << '\n';
               print(composer.cells(), columns);
             }

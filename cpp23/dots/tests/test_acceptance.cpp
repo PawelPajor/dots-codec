@@ -46,7 +46,7 @@ auto decimal(std::string_view text) -> std::optional<std::uint64_t> {
 }
 
 // dots-version: "major.minor.update".
-auto version(std::string_view text) -> std::optional<dots::version> {
+auto version(std::string_view text) -> std::optional<dots::version_t> {
   std::uint64_t parts[3] = {};
 
   for (int i = 0; i < 3; ++i) {
@@ -64,11 +64,11 @@ auto version(std::string_view text) -> std::optional<dots::version> {
     parts[i] = *part;
     text.remove_prefix(i < 2 ? dot + 1 : dot);
   }
-  return dots::version{parts[0], parts[1], parts[2]};
+  return dots::version_t{parts[0], parts[1], parts[2]};
 }
 
 // The [header] of an accept case's .meta.
-auto meta_header(const toml::table &meta) -> std::optional<dots::header> {
+auto meta_header(const toml::table &meta) -> std::optional<dots::header_t> {
   const toml::node_view<const toml::node> h = meta["header"];
   const auto dots_version = h["dots-version"].value_exact<std::string>();
   const auto columns = h["columns"].value_exact<std::int64_t>();
@@ -86,7 +86,7 @@ auto meta_header(const toml::table &meta) -> std::optional<dots::header> {
   if (!v || !rate) {
     return std::nullopt;
   }
-  return dots::header{
+  return dots::header_t{
       *v,
       {static_cast<std::uint64_t>(*columns), static_cast<std::uint64_t>(*rows)},
       *rate};
@@ -110,52 +110,52 @@ auto utf8(char32_t c, std::string &out) -> void {
   }
 }
 
-struct outcome {
-  std::optional<dots::header> header;
-  std::vector<dots::event> events;
-  dots::error result;
+struct outcome_t {
+  std::optional<dots::header_t> header_;
+  std::vector<dots::event_t> events_;
+  dots::error_t result_;
 };
 
 // Decodes the stream.
-auto decode(std::span<const std::byte> stream) -> outcome {
-  dots::decoder decoder;
-  outcome o{std::nullopt, {}, {dots::code::ok, 0}};
+auto decode(std::span<const std::byte> stream) -> outcome_t {
+  dots::decoder_t decoder;
+  outcome_t o{std::nullopt, {}, {dots::code::ok, 0}};
 
   for (const std::byte octet : stream) {
     auto got = decoder.feed(octet);
 
     if (!got) {
-      o.result = got.error();
+      o.result_ = got.error();
       break;
     }
     if (*got) {
-      o.events.push_back(std::move(**got));
+      o.events_.push_back(std::move(**got));
     }
   }
-  if (o.result.reason == dots::code::ok) {
+  if (o.result_.reason_ == dots::code::ok) {
     if (auto end = decoder.finish(); !end) {
-      o.result = end.error();
+      o.result_ = end.error();
     }
   }
-  o.header = decoder.stream_header();
+  o.header_ = decoder.stream_header();
   return o;
 }
 
-auto surface(const outcome &o) -> std::string {
+auto surface(const outcome_t &o) -> std::string {
   std::string out;
-  auto composer = dots::composer::create(*o.header);
+  auto composer = dots::composer_t::create(*o.header_);
 
   if (!composer) {
     return "composer refused the header";
   }
 
-  for (const dots::event &e : o.events) {
+  for (const dots::event_t &e : o.events_) {
 
     if (!composer->apply(e)) {
       return "composer refused an event";
     }
 
-    if (!std::holds_alternative<dots::end_of_frame>(e)) {
+    if (!std::holds_alternative<dots::end_of_frame_t>(e)) {
       continue;
     }
 
@@ -167,21 +167,21 @@ auto surface(const outcome &o) -> std::string {
   return out;
 }
 
-auto encode(const outcome &o) -> std::vector<std::byte> {
+auto encode(const outcome_t &o) -> std::vector<std::byte> {
   std::vector<std::byte> out;
-  dots::encoder encoder;
+  dots::encoder_t encoder;
 
-  if (!encoder.start(*o.header, std::back_inserter(out))) {
+  if (!encoder.start(*o.header_, std::back_inserter(out))) {
     return {};
   }
 
-  dots::frame frame{};
+  dots::frame_t frame{};
 
-  for (const dots::event &e : o.events) {
-    if (std::holds_alternative<dots::clear>(e)) {
-      frame.clear = true;
-    } else if (const auto *run = std::get_if<dots::run>(&e)) {
-      frame.runs.push_back(*run);
+  for (const dots::event_t &e : o.events_) {
+    if (std::holds_alternative<dots::clear_t>(e)) {
+      frame.clear_ = true;
+    } else if (const auto *run = std::get_if<dots::run_t>(&e)) {
+      frame.runs_.push_back(*run);
     } else {
       if (!encoder.put(frame, std::back_inserter(out))) {
         return {};
@@ -223,12 +223,12 @@ auto main(int argc, char **argv) -> int {
 
   const std::string bytes = read(base.string() + ".dots");
   const std::span<const std::byte> stream = std::as_bytes(std::span(bytes));
-  const outcome decoded = decode(stream);
+  const outcome_t decoded = decode(stream);
 
   if (reject) {
     const std::string got =
-        std::string(dots::code_name(decoded.result.reason)) + " at " +
-        std::to_string(decoded.result.offset);
+        std::string(dots::code_name(decoded.result_.reason_)) + " at " +
+        std::to_string(decoded.result_.offset_);
     const auto code = meta["code"].value_exact<std::string>();
     const auto offset = meta["offset"].value_exact<std::int64_t>();
 
@@ -242,9 +242,9 @@ auto main(int argc, char **argv) -> int {
     return got == want ? 0 : fail(got + ", want " + want);
   }
 
-  if (decoded.result.reason != dots::code::ok) {
-    return fail(std::string(dots::code_name(decoded.result.reason)) + " at " +
-                std::to_string(decoded.result.offset));
+  if (decoded.result_.reason_ != dots::code::ok) {
+    return fail(std::string(dots::code_name(decoded.result_.reason_)) + " at " +
+                std::to_string(decoded.result_.offset_));
   }
 
   if (accept) {
@@ -253,7 +253,7 @@ auto main(int argc, char **argv) -> int {
     if (!want || meta.contains("code")) {
       return fail("an accept case's .meta without a well-formed [header]");
     }
-    if (decoded.header != want) {
+    if (decoded.header_ != want) {
       return fail("header differs");
     }
   }

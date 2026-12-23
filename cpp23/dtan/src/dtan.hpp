@@ -27,9 +27,9 @@
  * [DTAN](https://github.com/PawelPajor/dots-stream) streams in one
  * header, dtan.hpp: standard library only.
  *
- * A dtan::decoder reads a stream event by event, one run at a time, a
- * dtan::composer applies the events to the state of the grid, and a
- * dtan::encoder writes frames.
+ * A dtan::decoder_t reads a stream event by event, one run at a time, a
+ * dtan::composer_t applies the events to the state of the grid, and a
+ * dtan::encoder_t writes frames.
  *
  * Examples:
  *

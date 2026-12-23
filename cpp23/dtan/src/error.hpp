@@ -54,14 +54,14 @@ constexpr auto code_name(code c) noexcept -> std::string_view {
 }
 
 /// A failure: its code, and where.
-struct error {
-  code reason;
+struct error_t {
+  code reason_;
   /// For a decoder, the offset in the stream (Section 8); for an encoder,
   /// the number of octets it has written; for a composer, which has no
   /// stream, always 0.
-  std::uint64_t offset;
+  std::uint64_t offset_;
 
-  friend auto operator==(const error &, const error &) -> bool = default;
+  friend auto operator==(const error_t &, const error_t &) -> bool = default;
 };
 
 } // namespace dtan

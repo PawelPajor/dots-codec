@@ -45,9 +45,9 @@ void print(std::span<const std::uint8_t> blocks, std::size_t columns) {
 }
 
 // Prints what went wrong.
-int report(const dots::error &error) {
-  std::cerr << "ill-formed: " << dots::code_name(error.reason) << " at offset "
-            << error.offset << '\n';
+int report(const dots::error_t &error) {
+  std::cerr << "ill-formed: " << dots::code_name(error.reason_) << " at offset "
+            << error.offset_ << '\n';
   return EXIT_FAILURE;
 }
 
@@ -55,8 +55,8 @@ int report(const dots::error &error) {
 // each octet: the event that ends at it, if any. Stops when done returns
 // true, at an error, or at the end of the file.
 template <class Done>
-std::expected<void, dots::error> feed_until(std::istream &file,
-                                            dots::decoder &decoder, Done done) {
+std::expected<void, dots::error_t>
+feed_until(std::istream &file, dots::decoder_t &decoder, Done done) {
   for (char octet; file.get(octet);) {
     const auto event = decoder.feed(static_cast<std::byte>(octet));
 
@@ -87,11 +87,11 @@ int main(int argc, char **argv) {
     return EXIT_FAILURE;
   }
 
-  dots::decoder decoder;
+  dots::decoder_t decoder;
 
   // The header.
   const auto header_read = feed_until(
-      file, decoder, [&](const std::optional<dots::event> &) -> bool {
+      file, decoder, [&](const std::optional<dots::event_t> &) -> bool {
         return decoder.stream_header().has_value();
       });
 
@@ -101,18 +101,18 @@ int main(int argc, char **argv) {
 
   // The frames, if the file holds the whole header. The decoder has checked
   // the header and each run, so the composer accepts them.
-  if (const std::optional<dots::header> &header = decoder.stream_header()) {
-    dots::composer composer = *dots::composer::create(*header);
-    const auto columns = static_cast<std::size_t>(header->dimensions.x);
+  if (const std::optional<dots::header_t> &header = decoder.stream_header()) {
+    dots::composer_t composer = *dots::composer_t::create(*header);
+    const auto columns = static_cast<std::size_t>(header->dimensions_.x_);
 
     const auto frames_read = feed_until(
-        file, decoder, [&](const std::optional<dots::event> &event) -> bool {
+        file, decoder, [&](const std::optional<dots::event_t> &event) -> bool {
           if (event) {
             auto expected = composer.apply(*event);
             assert(expected);
             (void)expected;
 
-            if (std::holds_alternative<dots::end_of_frame>(*event)) {
+            if (std::holds_alternative<dots::end_of_frame_t>(*event)) {
               std::cout << '\n';
               print(composer.blocks(), columns);
             }

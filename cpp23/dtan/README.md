@@ -8,15 +8,15 @@ Copyright (c) 2026 Pawel Pajor
 C++23 port of DTAN: a single header, `dtan.hpp`, standard library only, written from the specification.
 It needs `std::expected`: GCC 13, or Clang 19 with libstdc++, or later.
 
-A `decoder` reads a stream event by event: a clear, a run, the end of a
-frame. It holds one run at most, never a frame. A `composer` applies the
-events to the state of the grid. An `encoder` writes frames. Nothing
-throws: every failure is a `dtan::error` in a `std::expected`.
+A `decoder_t` reads a stream event by event: a clear, a run, the end of a
+frame. It holds one run at most, never a frame. A `composer_t` applies the
+events to the state of the grid. An `encoder_t` writes frames. Nothing
+throws: every failure is a `dtan::error_t` in a `std::expected`.
 
 ## Reading
 
 ```cpp
-dtan::decoder decoder;
+dtan::decoder_t decoder;
 
 for (std::byte octet : ...) { // from a file, a socket, memory
   auto event = decoder.feed(octet);
@@ -24,7 +24,7 @@ for (std::byte octet : ...) { // from a file, a socket, memory
   if (!event) {
     // event.error(): its code and offset
   } else if (*event) {
-    // **event: the clear, run or end_of_frame that ended at this octet
+    // **event: the clear, run or end_of_frame_t that ended at this octet
   }
 }
 
@@ -35,9 +35,9 @@ auto end = decoder.finish(); // TRUNCATED if the stream has not ended
 the frames, apply each event to a composer:
 
 ```cpp
-auto composer = dtan::composer::create(*decoder.stream_header());
+auto composer = dtan::composer_t::create(*decoder.stream_header());
 
-composer->apply(event); // at an end_of_frame, the frame is complete
+composer->apply(event); // at an end_of_frame_t, the frame is complete
 composer->cells(); // cell (x, y) at y * columns + x
 ```
 
@@ -45,8 +45,8 @@ composer->cells(); // cell (x, y) at y * columns + x
 
 ```cpp
 std::vector<std::byte> out;
-dtan::encoder encoder;
-const dtan::header header = {{0, 3, 0}, {16, 4}, 10};
+dtan::encoder_t encoder;
+const dtan::header_t header = {{0, 3, 0}, {16, 4}, 10};
 
 encoder.start(header, std::back_inserter(out));
 encoder.put({true, {}, {{{0, 0}, "Hi"}}}, std::back_inserter(out));

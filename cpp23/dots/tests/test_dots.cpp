@@ -20,18 +20,19 @@ static_assert(dots::braille(0xFF) == U'\u28FF');
 
 namespace {
 
-const dots::header sample_header = {{0, 3, 0}, {16, 4}, 10};
+const dots::header_t sample_header = {{0, 3, 0}, {16, 4}, 10};
 
-auto hello() -> dots::frame {
+auto hello() -> dots::frame_t {
   return {true, {{{0, 0}, {0x39, 0xFF}}, {{2, 1}, {0x47}}}};
 }
 
-auto encode(const std::vector<dots::frame> &frames) -> std::vector<std::byte> {
+auto encode(const std::vector<dots::frame_t> &frames)
+    -> std::vector<std::byte> {
   std::vector<std::byte> out;
-  dots::encoder encoder;
+  dots::encoder_t encoder;
 
   REQUIRE(encoder.start(sample_header, std::back_inserter(out)));
-  for (const dots::frame &f : frames) {
+  for (const dots::frame_t &f : frames) {
     REQUIRE(encoder.put(f, std::back_inserter(out)));
   }
   REQUIRE(encoder.finish(std::back_inserter(out)));
@@ -39,12 +40,12 @@ auto encode(const std::vector<dots::frame> &frames) -> std::vector<std::byte> {
 }
 
 // An event, and the octets fed when it came.
-using timed_event = std::pair<std::size_t, dots::event>;
+using timed_event_t = std::pair<std::size_t, dots::event_t>;
 
 // Feeds input octet by octet, and gives each event.
-auto decode(dots::decoder &decoder, std::span<const std::byte> input)
-    -> std::expected<std::vector<timed_event>, dots::error> {
-  std::vector<timed_event> events;
+auto decode(dots::decoder_t &decoder, std::span<const std::byte> input)
+    -> std::expected<std::vector<timed_event_t>, dots::error_t> {
+  std::vector<timed_event_t> events;
   std::size_t count = 0;
 
   for (const std::byte octet : input) {
@@ -67,14 +68,14 @@ auto decode(dots::decoder &decoder, std::span<const std::byte> input)
 
 TEST_CASE("events_at_their_last_octet") {
   std::vector<std::byte> stream = encode({hello(), {false, {}}});
-  const std::vector<timed_event> want = {
-      {11, dots::clear{}}, // after a header of 10 octets
-      {17, dots::run{{0, 0}, {0x39, 0xFF}}},
-      {22, dots::run{{2, 1}, {0x47}}},
-      {23, dots::end_of_frame{}},
-      {24, dots::end_of_frame{}}, // a frame without a clear or runs
+  const std::vector<timed_event_t> want = {
+      {11, dots::clear_t{}}, // after a header of 10 octets
+      {17, dots::run_t{{0, 0}, {0x39, 0xFF}}},
+      {22, dots::run_t{{2, 1}, {0x47}}},
+      {23, dots::end_of_frame_t{}},
+      {24, dots::end_of_frame_t{}}, // a frame without a clear or runs
   };
-  dots::decoder decoder;
+  dots::decoder_t decoder;
 
   stream.push_back(std::byte{0x42}); // after end-of-stream (STR-2)
 
@@ -88,12 +89,12 @@ TEST_CASE("events_at_their_last_octet") {
 
 TEST_CASE("truncated") {
   std::vector<std::byte> stream = encode({hello()});
-  dots::decoder decoder;
+  dots::decoder_t decoder;
 
   stream.pop_back(); // end-of-stream
   CHECK(decode(decoder, stream).has_value());
   CHECK(decoder.finish() ==
-        std::unexpected(dots::error{dots::code::truncated, stream.size()}));
+        std::unexpected(dots::error_t{dots::code::truncated, stream.size()}));
 }
 
 TEST_CASE("too_large") {
@@ -101,15 +102,15 @@ TEST_CASE("too_large") {
   const std::uint8_t octets[] = {0x64, 0x6F, 0x74, 0x73, 0x00, 0x03, 0x00,
                                  0x80, 0x80, 0x80, 0x80, 0x10, 0x80, 0x80,
                                  0x80, 0x80, 0x10, 0x00, 0xFF};
-  dots::decoder decoder;
-  dots::encoder encoder;
+  dots::decoder_t decoder;
+  dots::encoder_t encoder;
   std::vector<std::byte> out;
 
   CHECK(decode(decoder, std::as_bytes(std::span(octets))) ==
-        std::unexpected(dots::error{dots::code::too_large, 12}));
+        std::unexpected(dots::error_t{dots::code::too_large, 12}));
   CHECK(encoder.start({{0, 3, 0}, {1ULL << 32, 1ULL << 32}, 0},
                       std::back_inserter(out)) ==
-        std::unexpected(dots::error{dots::code::too_large, 0}));
+        std::unexpected(dots::error_t{dots::code::too_large, 0}));
 
   CHECK(encoder
             .start({{0, 3, 0}, {1ULL << 32, (1ULL << 32) - 1}, 0},
@@ -119,10 +120,10 @@ TEST_CASE("too_large") {
 
 TEST_CASE("encoder_refusals") {
   std::vector<std::byte> out;
-  dots::encoder encoder;
+  dots::encoder_t encoder;
   const auto o = std::back_inserter(out);
   const auto refused = [](const auto &result, dots::code c) -> bool {
-    return !result.has_value() && result.error().reason == c;
+    return !result.has_value() && result.error().reason_ == c;
   };
 
   CHECK(refused(encoder.put(hello(), o), dots::code::out_of_order));
@@ -147,23 +148,23 @@ TEST_CASE("encoder_refusals") {
 
 TEST_CASE("composer") {
   // The example of Section 6 of dots/content.md, at cell (3, 0).
-  auto created = dots::composer::create(sample_header);
+  auto created = dots::composer_t::create(sample_header);
 
   REQUIRE(created.has_value());
 
-  dots::composer &composer = *created;
+  dots::composer_t &composer = *created;
   const auto at = [&]() -> std::uint8_t { return composer.blocks()[3]; };
 
-  CHECK(composer.apply(dots::run{{3, 0}, {0xFF}}).has_value());
+  CHECK(composer.apply(dots::run_t{{3, 0}, {0xFF}}).has_value());
   CHECK(at() == 0xFF);
-  CHECK(composer.apply(dots::run{{3, 0}, {0x39}}).has_value());
+  CHECK(composer.apply(dots::run_t{{3, 0}, {0x39}}).has_value());
   CHECK(at() == 0x39);
-  CHECK(composer.apply(dots::end_of_frame{}).has_value());
+  CHECK(composer.apply(dots::end_of_frame_t{}).has_value());
   CHECK(at() == 0x39);
-  CHECK(!composer.apply(dots::run{{15, 0}, {1, 2}}).has_value());
+  CHECK(!composer.apply(dots::run_t{{15, 0}, {1, 2}}).has_value());
   CHECK(composer.blocks()[15] == 0x00); // a refused run changes nothing
-  CHECK(composer.apply(dots::clear{}).has_value());
+  CHECK(composer.apply(dots::clear_t{}).has_value());
   CHECK(at() == 0x00);
-  CHECK(dots::composer::create({{0, 3, 0}, {1ULL << 32, 1ULL << 32}, 0}) ==
-        std::unexpected(dots::error{dots::code::too_large, 0}));
+  CHECK(dots::composer_t::create({{0, 3, 0}, {1ULL << 32, 1ULL << 32}, 0}) ==
+        std::unexpected(dots::error_t{dots::code::too_large, 0}));
 }

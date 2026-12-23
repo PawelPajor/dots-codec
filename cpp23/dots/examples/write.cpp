@@ -15,15 +15,15 @@
 #include <ostream>
 
 // The standard has no iterator writing std::byte to a file. This makes one:
-// std::ostream_iterator<octet>.
-struct octet {
-  std::byte value;
+// std::ostream_iterator<octet_t>.
+struct octet_t {
+  std::byte value_;
 
-  octet(std::byte b) : value{b} {}
+  octet_t(std::byte b) : value_{b} {}
 };
 
-static auto operator<<(std::ostream &stream, octet o) -> std::ostream & {
-  return stream.put(std::to_integer<char>(o.value));
+static auto operator<<(std::ostream &stream, octet_t o) -> std::ostream & {
+  return stream.put(std::to_integer<char>(o.value_));
 }
 
 int main(int argc, char **argv) {
@@ -33,10 +33,10 @@ int main(int argc, char **argv) {
     return EXIT_FAILURE;
   }
 
-  const dots::header header = {
+  const dots::header_t header = {
       {dots::spec_major, dots::spec_minor, 0}, {16, 4}, 10};
 
-  const dots::frame frames[] = {
+  const dots::frame_t frames[] = {
       // Frame 1: four blocks at the top left, two at the bottom right.
       {true, {{{0, 0}, {0xFF, 0xAA, 0x55, 0x0F}}, {{14, 3}, {0x39, 0x47}}}},
       // Frame 2: no runs, it holds the state.
@@ -51,14 +51,14 @@ int main(int argc, char **argv) {
     return EXIT_FAILURE;
   }
 
-  const std::ostream_iterator<octet> out(file);
-  dots::encoder encoder;
+  const std::ostream_iterator<octet_t> out(file);
+  dots::encoder_t encoder;
 
   // Header
   auto written = encoder.start(header, out);
 
   // Frames
-  for (const dots::frame &frame : frames) {
+  for (const dots::frame_t &frame : frames) {
     if (!written) {
       break;
     }
@@ -71,7 +71,8 @@ int main(int argc, char **argv) {
   }
 
   if (!written) {
-    std::cerr << "refused: " << dots::code_name(written.error().reason) << '\n';
+    std::cerr << "refused: " << dots::code_name(written.error().reason_)
+              << '\n';
     return EXIT_FAILURE;
   }
 
