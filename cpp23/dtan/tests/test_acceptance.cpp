@@ -175,10 +175,10 @@ auto encode(const outcome_t &o) -> std::vector<std::byte> {
   for (const dtan::event_t &e : o.events_) {
     if (std::holds_alternative<dtan::clear_t>(e)) {
       frame.clear_ = true;
-    } else if (const auto *run = std::get_if<dtan::block_run_t>(&e)) {
-      frame.block_layer_.push_back(*run);
-    } else if (const auto *run = std::get_if<dtan::text_run_t>(&e)) {
-      frame.text_layer_.push_back(*run);
+    } else if (const auto *block_run = std::get_if<dtan::block_run_t>(&e)) {
+      frame.block_layer_.push_back(*block_run);
+    } else if (const auto *text_run = std::get_if<dtan::text_run_t>(&e)) {
+      frame.text_layer_.push_back(*text_run);
     } else {
       if (!encoder.put(frame, std::back_inserter(out))) {
         return {};
