@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Copyright (c) 2026 Pawel Pajor
+
+# Names: every type and alias but an enum class ends in _t, every field
+# in _. Arguments and variables have no suffix; that is not checked.
+
+InheritParentConfig: true
+Checks: readability-identifier-naming
+WarningsAsErrors: readability-identifier-naming
+HeaderFilterRegex: 'cpp23/(dots|dtan)/(src/)?[a-z0-9_]+\.hpp$'
+CheckOptions:
+  readability-identifier-naming.ClassSuffix: _t
+  readability-identifier-naming.StructSuffix: _t
+  readability-identifier-naming.UnionSuffix: _t
+  readability-identifier-naming.TypeAliasSuffix: _t
+  readability-identifier-naming.TypedefSuffix: _t
+  readability-identifier-naming.MemberSuffix: _

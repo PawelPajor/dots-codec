@@ -50,7 +50,7 @@ public:
   /// @return nothing, or the error of a run that breaks a stream requirement
   auto apply(const event_t &e) -> std::expected<void, error_t> {
     const code c =
-        std::visit([this](const auto &part) { return set(part); }, e);
+        std::visit([this](const auto &part) -> code { return set(part); }, e);
 
     if (c != code::ok) {
       return std::unexpected(error_t{c, 0});
