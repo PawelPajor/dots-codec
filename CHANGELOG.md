@@ -5,17 +5,31 @@ Copyright (c) 2026 Pawel Pajor
 
 # Changelog
 
-## cpp23/0.3.2 (unreleased)
+## 0.3.2 (unreleased)
 
-- Every type and alias but an `enum class` ends in `_t`, and every field
-  in `_`: `decoder` is `decoder_t`, `run.position` is `run.position_`.
-- `decoder_t::feed` gives one event at a time, a `clear_t`, a run or an
-  `end_of_frame_t`, not a whole frame: the decoder holds one run at most.
-  An error comes after the events before it in its frame.
-- `composer_t::apply` takes an event, not a frame.
-- `encoder_t::put` checks each run when its turn comes, not the whole
-  frame first: the runs before a refused one are written. After a
-  refused run, the encoder refuses every call.
+- cpp23
+
+  - Every type and alias but an `enum class` ends in `_t`, and every field
+    in `_`: `decoder` is `decoder_t`, `run.position` is `run.position_`.
+  - `decoder_t::feed` gives one event at a time, a `clear_t`, a run or an
+    `end_of_frame_t`, not a whole frame: the decoder holds one run at most.
+    An error comes after the events before it in its frame.
+  - `composer_t::apply` takes an event, not a frame.
+  - `encoder_t::put` checks each run when its turn comes, not the whole
+    frame first: the runs before a refused one are written. After a
+    refused run, the encoder refuses every call.
+
+- python
+
+  - `Decoder` and `Reader` give one event at a time, a `Clear`, a run or an
+    `EndOfFrame`, not a whole frame: they hold one run at most. `Frame` is
+    removed.
+  - `Decoder.feed` gives its events as they are taken, and raises an error
+    where the stream breaks, not at the next call. It never reads input
+    twice.
+  - `Composer.apply` and `Writer.write` take an event, and check each run
+    when its turn comes. `Writer` raises `ValueError` for an event out of
+    order.
 
 ## cpp23/0.3.1 (unreleased)
 

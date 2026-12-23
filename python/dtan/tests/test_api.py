@@ -12,52 +12,91 @@ import pytest
 import dtan
 
 HEADER = dtan.Header(columns=16, rows=4, frame_rate=10)
-HI = dtan.Frame(texts=[dtan.TextRun(dtan.Position(0, 0), "Hi")])
+END = dtan.EndOfFrame()
+HI = dtan.TextRun(dtan.Position(0, 0), "Hi")
+WIDE = dtan.BlockRun(dtan.Position(15, 0), b"\x01\x02")  # past the end of its row
 
 
-def written(*frames: dtan.Frame, header: dtan.Header = HEADER) -> bytes:
+def written(*events: dtan.Event, header: dtan.Header = HEADER) -> bytes:
     out = io.BytesIO()
 
     with dtan.Writer(out, header) as writer:
-        for frame in frames:
-            writer.write(frame)
+        for event in events:
+            writer.write(event)
     return out.getvalue()
 
 
 def test_round_trip() -> None:
-    frame = dtan.Frame(
-        clear=True,
-        blocks=[dtan.BlockRun(dtan.Position(1, 2), b"\x39\xff")],
-        texts=[dtan.TextRun(dtan.Position(13, 0), "$0€")],
-    )
-    reader = dtan.Reader(io.BytesIO(written(HI, frame)))
+    events = [
+        HI,
+        END,
+        dtan.Clear(),
+        dtan.BlockRun(dtan.Position(1, 2), b"\x39\xff"),
+        dtan.TextRun(dtan.Position(13, 0), "$0€"),
+        END,
+        END,  # a frame without a clear or runs
+    ]
+    reader = dtan.Reader(io.BytesIO(written(*events)))
 
     assert reader.header == HEADER
-    assert list(reader) == [HI, frame]
+    assert list(reader) == events
 
 
 def test_writer_refusal_writes_nothing() -> None:
     out = io.BytesIO()
 
     with dtan.Writer(out, HEADER) as writer:
+        writer.write(dtan.BlockRun(dtan.Position(0, 0), b"\x07"))
         length = len(out.getvalue())
         with pytest.raises(dtan.Error) as caught:
-            writer.write(dtan.Frame(texts=[dtan.TextRun(dtan.Position(15, 0), "Hi")]))
+            writer.write(WIDE)
         assert (caught.value.code, caught.value.offset) == (dtan.Code.OUTSIDE_GRID, length)
         assert len(out.getvalue()) == length
+        writer.write(HI)  # the writer goes on
+        writer.write(END)
+
+    assert list(dtan.Reader(io.BytesIO(out.getvalue()))) == [
+        dtan.BlockRun(dtan.Position(0, 0), b"\x07"),
+        HI,
+        END,
+    ]
 
 
 @pytest.mark.parametrize(
-    "frame, code",
+    "run, code",
     [
-        (dtan.Frame(blocks=[dtan.BlockRun(dtan.Position(0, 4), b"")]), dtan.Code.OUTSIDE_GRID),
-        (dtan.Frame(texts=[dtan.TextRun(dtan.Position(0, 0), "\ud800")]), dtan.Code.INVALID_TEXT),
+        (dtan.BlockRun(dtan.Position(0, 4), b""), dtan.Code.OUTSIDE_GRID),
+        (dtan.BlockRun(dtan.Position(16, 0), b""), dtan.Code.OUTSIDE_GRID),
+        (dtan.TextRun(dtan.Position(15, 0), "Hi"), dtan.Code.OUTSIDE_GRID),
+        (dtan.TextRun(dtan.Position(0, 0), "\ud800"), dtan.Code.INVALID_TEXT),
     ],
 )
-def test_writer_refuses(frame: dtan.Frame, code: dtan.Code) -> None:
+def test_writer_refuses(run: dtan.Event, code: dtan.Code) -> None:
     with pytest.raises(dtan.Error) as caught:
-        written(frame)
+        written(run)
     assert caught.value.code == code
+
+
+@pytest.mark.parametrize(
+    "events",
+    [
+        [dtan.Clear(), dtan.Clear()],
+        [HI, dtan.Clear()],
+        [HI, dtan.BlockRun(dtan.Position(0, 0), b"")],
+        [HI],  # closed inside a frame
+        [dtan.Clear()],
+    ],
+)
+def test_writer_out_of_order(events: list[dtan.Event]) -> None:
+    with pytest.raises(ValueError):
+        written(*events)
+
+
+def test_not_an_event() -> None:
+    with pytest.raises(TypeError):
+        written("Hi")
+    with pytest.raises(TypeError):
+        dtan.Composer(HEADER).apply("Hi")
 
 
 @pytest.mark.parametrize(
@@ -90,7 +129,7 @@ def test_writer_exit_by_exception_leaves_stream_truncated() -> None:
 
     decoder = dtan.Decoder()
 
-    assert decoder.feed(out.getvalue()) == [HI]
+    assert list(decoder.feed(out.getvalue())) == [HI]
     with pytest.raises(dtan.Error) as caught:
         decoder.close()
     assert (caught.value.code, caught.value.offset) == (dtan.Code.TRUNCATED, len(out.getvalue()))
@@ -108,33 +147,62 @@ def test_writer_after_close() -> None:
         writer.write(HI)
 
 
-def test_decoder_hands_over_frames_before_error() -> None:
-    data = written(HI)[:-1] + b"\x00"  # the end-of-stream replaced
+def test_decoder_gives_a_run_at_its_last_octet() -> None:
+    data = written(HI, HI, END)
+    decoder = dtan.Decoder()
+    given = [list(decoder.feed(data[i : i + 1])) for i in range(len(data))]
+
+    # A header of 10 octets, end-of-blocks, two runs of 6, end-of-text.
+    assert [i for i, events in enumerate(given, 1) if events] == [17, 23, 24]
+    decoder.close()
+
+
+def test_decoder_reads_the_header_when_fed() -> None:
     decoder = dtan.Decoder()
 
-    assert decoder.feed(data) == [HI]
-    with pytest.raises(dtan.Error) as caught:
-        decoder.close()
-    assert (caught.value.code, caught.value.offset) == (dtan.Code.MALFORMED, len(data) - 1)
+    decoder.feed(written(HI, END))
+    assert decoder.header == HEADER
+
+
+def test_decoder_keeps_events_not_taken() -> None:
+    data = written(HI, END)
+    decoder = dtan.Decoder()
+
+    decoder.feed(data[:-3])
+    assert list(decoder.feed(data[-3:])) == [HI, END]
+    decoder.close()
+
+
+def test_decoder_gives_events_before_error() -> None:
+    data = written(HI, END)[:-1] + b"\x00"  # the end-of-stream replaced
+    decoder = dtan.Decoder()
+    events = decoder.feed(data)
+
+    assert [next(events), next(events)] == [HI, END]
+    for call in (lambda: next(events), lambda: decoder.feed(b""), decoder.close):
+        with pytest.raises(dtan.Error) as caught:
+            call()
+        assert (caught.value.code, caught.value.offset) == (dtan.Code.MALFORMED, len(data) - 1)
 
 
 def test_decoder_ignores_octets_after_end() -> None:
     decoder = dtan.Decoder()
 
-    assert decoder.feed(written(HI) + b"\x00garbage") == [HI]
-    assert decoder.feed(b"more") == []
+    assert list(decoder.feed(written(HI, END) + b"\x00garbage")) == [HI, END]
+    assert list(decoder.feed(b"more")) == []
     decoder.close()
 
 
 def test_composer() -> None:
     grid = dtan.Composer(HEADER)
 
-    grid.apply(dtan.Frame(blocks=[dtan.BlockRun(dtan.Position(3, 0), b"\xff")]))
-    grid.apply(dtan.Frame(texts=[dtan.TextRun(dtan.Position(3, 0), "A")]))
+    grid.apply(dtan.BlockRun(dtan.Position(3, 0), b"\xff"))
+    grid.apply(dtan.TextRun(dtan.Position(3, 0), "A"))
+    grid.apply(END)
     assert grid[3, 0] == dtan.Cell("A", 0xFF)
-    grid.apply(dtan.Frame(texts=[dtan.TextRun(dtan.Position(3, 0), "\0")]))
+    grid.apply(dtan.TextRun(dtan.Position(3, 0), "\0"))
     assert grid[3, 0] == dtan.Cell(None, 0xFF)
-    grid.apply(dtan.Frame(clear=True))
+    grid.apply(dtan.Clear())
     assert grid[3, 0] == dtan.Cell(None, 0)
     assert len(list(grid.rows())) == 4
 
@@ -144,12 +212,7 @@ def test_composer_refusal_keeps_state() -> None:
 
     grid.apply(HI)
     with pytest.raises(dtan.Error) as caught:
-        grid.apply(
-            dtan.Frame(
-                clear=True,
-                blocks=[dtan.BlockRun(dtan.Position(0, 0), b"\xff" * 17)],
-            )
-        )
+        grid.apply(dtan.BlockRun(dtan.Position(0, 0), b"\xff" * 17))
     assert (caught.value.code, caught.value.offset) == (dtan.Code.OUTSIDE_GRID, 0)
     assert grid[0, 0] == dtan.Cell("H", 0)
 

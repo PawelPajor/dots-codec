@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Pawel Pajor
 
-"""Checks of headers and frames built by callers, for writing and composing."""
+"""Checks of headers and runs built by callers, for writing and composing."""
 
 from __future__ import annotations
 
-from ._types import MAX_VALUE, Code, Error, Frame, Header, Position
+from ._types import MAX_VALUE, Code, Error, Header, Position, Run
 
 
 def _value(value: int, offset: int) -> None:
@@ -26,7 +26,7 @@ def check_header(header: Header, offset: int) -> None:
         raise Error(Code.TOO_LARGE, offset)
 
 
-def _run(header: Header, position: Position, cells: int, offset: int) -> None:
+def _cells(header: Header, position: Position, cells: int, offset: int) -> None:
     x, y = position
 
     _value(x, offset)
@@ -37,6 +37,5 @@ def _run(header: Header, position: Position, cells: int, offset: int) -> None:
         raise Error(Code.OUTSIDE_GRID, offset)
 
 
-def check_frame(header: Header, frame: Frame, offset: int) -> None:
-    for run in frame.runs:
-        _run(header, run.position, len(run.blocks), offset)
+def check_blocks(header: Header, run: Run, offset: int) -> None:
+    _cells(header, run.position, len(run.blocks), offset)

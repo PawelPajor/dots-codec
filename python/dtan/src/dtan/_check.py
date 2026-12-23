@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Pawel Pajor
 
-"""Checks of headers and frames built by callers, for writing and composing."""
+"""Checks of headers and runs built by callers, for writing and composing."""
 
 from __future__ import annotations
 
-from ._types import MAX_VALUE, Code, Error, Frame, Header, Position
+from ._types import MAX_VALUE, BlockRun, Code, Error, Header, Position, TextRun
 
 
 def _value(value: int, offset: int) -> None:
@@ -26,7 +26,7 @@ def check_header(header: Header, offset: int) -> None:
         raise Error(Code.TOO_LARGE, offset)
 
 
-def _run(header: Header, position: Position, cells: int, offset: int) -> None:
+def _cells(header: Header, position: Position, cells: int, offset: int) -> None:
     x, y = position
 
     _value(x, offset)
@@ -37,12 +37,15 @@ def _run(header: Header, position: Position, cells: int, offset: int) -> None:
         raise Error(Code.OUTSIDE_GRID, offset)
 
 
-def check_frame(header: Header, frame: Frame, offset: int) -> None:
-    for run in frame.blocks:
-        _run(header, run.position, len(run.blocks), offset)
-    for run in frame.texts:
-        try:
-            run.text.encode("utf-8")
-        except UnicodeEncodeError:  # a lone surrogate
-            raise Error(Code.INVALID_TEXT, offset) from None
-        _run(header, run.position, len(run.text), offset)
+def check_blocks(header: Header, run: BlockRun, offset: int) -> None:
+    _cells(header, run.position, len(run.blocks), offset)
+
+
+def check_text(header: Header, run: TextRun, offset: int) -> bytes:
+    """Checks a text run, and gives its text in UTF-8."""
+    try:
+        data = run.text.encode("utf-8")
+    except UnicodeEncodeError:  # a lone surrogate
+        raise Error(Code.INVALID_TEXT, offset) from None
+    _cells(header, run.position, len(run.text), offset)
+    return data
