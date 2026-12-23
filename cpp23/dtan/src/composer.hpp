@@ -42,22 +42,22 @@ public:
     return composer(h, std::make_unique<cell[]>(size), size);
   }
 
-  /// Applies a frame. A refused frame changes nothing.
+  /// Applies a frame, checking each run when its turn comes. A refused run
+  /// changes nothing and ends the call: the runs before it stay applied.
   ///
   /// @param f the frame
   /// @return nothing, or the error of a frame that breaks a stream
   /// requirement
   auto apply(const frame &f) -> std::expected<void, error> {
-
-    if (const code c = detail::check(header_, f); c != code::ok) {
-      return std::unexpected(error{c, 0});
-    }
-
     if (f.clear) {
       std::ranges::fill(writable(), cell{});
     }
 
     for (const block_run &run : f.block_layer) {
+      if (const code c = detail::check(header_, run); c != code::ok) {
+        return std::unexpected(error{c, 0});
+      }
+
       std::size_t i = index(run.position);
 
       for (const std::uint8_t block : run.blocks) {
@@ -66,6 +66,10 @@ public:
     }
 
     for (const text_run &run : f.text_layer) {
+      if (const code c = detail::check(header_, run); c != code::ok) {
+        return std::unexpected(error{c, 0});
+      }
+
       std::size_t i = index(run.position);
 
       detail::each_character(

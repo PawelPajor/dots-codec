@@ -143,9 +143,15 @@ TEST_CASE("encoder_refusals") {
   CHECK(out.empty());
   CHECK(encoder.start({{0, 3, 0}, {2, 1}, 0}, o).has_value());
   CHECK(refused(encoder.start(sample_header, o), dots::code::out_of_order));
-  CHECK(refused(encoder.put({false, {{{1, 0}, {1, 2}}}}, o),
+
+  // The second run is refused: the first is written, and the stream ends.
+  const std::size_t header_size = out.size();
+
+  CHECK(refused(encoder.put({false, {{{0, 0}, {7}}, {{1, 0}, {1, 2}}}}, o),
                 dots::code::outside_grid));
-  CHECK(encoder.finish(o).has_value());
+  CHECK(out.size() == header_size + 5);
+  CHECK(std::to_integer<int>(out.back()) == 7);
+  CHECK(refused(encoder.put({false, {}}, o), dots::code::out_of_order));
   CHECK(refused(encoder.finish(o), dots::code::out_of_order));
 }
 
@@ -164,8 +170,11 @@ TEST_CASE("composer") {
   CHECK(at() == 0x39);
   CHECK(composer.apply({true, {}}).has_value());
   CHECK(at() == 0x00);
-  CHECK(!composer.apply({false, {{{15, 0}, {1, 2}}}}).has_value());
-  CHECK(at() == 0x00);
+  // The second run is refused: the first stays applied.
+  CHECK(!composer.apply({false, {{{3, 0}, {0x39}}, {{15, 0}, {1, 2}}}})
+             .has_value());
+  CHECK(at() == 0x39);
+  CHECK(composer.blocks()[15] == 0x00);
   CHECK(dots::composer::create({{0, 3, 0}, {1ULL << 32, 1ULL << 32}, 0}) ==
         std::unexpected(dots::error{dots::code::too_large, 0}));
 }

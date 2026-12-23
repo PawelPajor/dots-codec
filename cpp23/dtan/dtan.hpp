@@ -331,33 +331,35 @@ struct frame {
 
 namespace detail {
 
-// The stream requirements of a frame of a stream with the header h.
-constexpr auto check(const header &h, const frame &f) -> code {
-  const auto inside = [&](coordinate_2d p) -> bool {
-    return p.x < h.dimensions.x && p.y < h.dimensions.y;
-  };
+// Whether a position is in the grid of a stream with the header h.
+constexpr auto inside(const header &h, coordinate_2d p) -> bool {
+  return p.x < h.dimensions.x && p.y < h.dimensions.y;
+}
 
-  for (const block_run &run : f.block_layer) {
-    if (!inside(run.position) ||
-        run.blocks.size() > h.dimensions.x - run.position.x) {
-      return code::outside_grid;
-    }
+// The stream requirements of a block run of a stream with the header h.
+constexpr auto check(const header &h, const block_run &run) -> code {
+  if (!inside(h, run.position) ||
+      run.blocks.size() > h.dimensions.x - run.position.x) {
+    return code::outside_grid;
   }
 
-  for (const text_run &run : f.text_layer) {
-    std::uint64_t characters = 0;
+  return code::ok;
+}
 
-    if (!inside(run.position)) {
-      return code::outside_grid;
-    }
+// The stream requirements of a text run of a stream with the header h.
+constexpr auto check(const header &h, const text_run &run) -> code {
+  std::uint64_t characters = 0;
 
-    if (!each_character(run.text, [&](char32_t) -> void { ++characters; })) {
-      return code::invalid_text;
-    }
+  if (!inside(h, run.position)) {
+    return code::outside_grid;
+  }
 
-    if (characters > h.dimensions.x - run.position.x) {
-      return code::outside_grid;
-    }
+  if (!each_character(run.text, [&](char32_t) -> void { ++characters; })) {
+    return code::invalid_text;
+  }
+
+  if (characters > h.dimensions.x - run.position.x) {
+    return code::outside_grid;
   }
 
   return code::ok;
@@ -388,22 +390,22 @@ public:
     return composer(h, std::make_unique<cell[]>(size), size);
   }
 
-  /// Applies a frame. A refused frame changes nothing.
+  /// Applies a frame, checking each run when its turn comes. A refused run
+  /// changes nothing and ends the call: the runs before it stay applied.
   ///
   /// @param f the frame
   /// @return nothing, or the error of a frame that breaks a stream
   /// requirement
   auto apply(const frame &f) -> std::expected<void, error> {
-
-    if (const code c = detail::check(header_, f); c != code::ok) {
-      return std::unexpected(error{c, 0});
-    }
-
     if (f.clear) {
       std::ranges::fill(writable(), cell{});
     }
 
     for (const block_run &run : f.block_layer) {
+      if (const code c = detail::check(header_, run); c != code::ok) {
+        return std::unexpected(error{c, 0});
+      }
+
       std::size_t i = index(run.position);
 
       for (const std::uint8_t block : run.blocks) {
@@ -412,6 +414,10 @@ public:
     }
 
     for (const text_run &run : f.text_layer) {
+      if (const code c = detail::check(header_, run); c != code::ok) {
+        return std::unexpected(error{c, 0});
+      }
+
       std::size_t i = index(run.position);
 
       detail::each_character(
@@ -852,13 +858,11 @@ private:
 
 namespace dtan {
 
-/// Writes a stream: start, then put for each frame, then finish. Each call
-/// checks its input whole before writing, so a refused call writes nothing
-/// and changes nothing. A call out of that order is refused with
-/// OUT_OF_ORDER.
+/// Writes a stream: start, then put for each frame, then finish. A call out
+/// of that order is refused with OUT_OF_ORDER, and changes nothing.
 class encoder {
 public:
-  /// Writes the header.
+  /// Writes the header. A refused header writes nothing.
   ///
   /// @tparam O the type of the output iterator
   /// @param h the header
@@ -890,7 +894,9 @@ public:
     return write_leb128(h.frame_rate, std::move(out));
   }
 
-  /// Writes a frame.
+  /// Writes a frame, checking each run when its turn comes. A refused run is
+  /// not written, but what comes before it in the frame is: the stream cannot
+  /// go on, and every later call is refused with OUT_OF_ORDER.
   ///
   /// @tparam O the type of the output iterator
   /// @param f the frame
@@ -903,21 +909,27 @@ public:
       return refuse(code::out_of_order);
     }
 
-    if (const code c = detail::check(header_, f); c != code::ok) {
-      return refuse(c);
-    }
-
     if (f.clear) {
       out = write(detail::token_clear, std::move(out));
     }
 
     for (const block_run &run : f.block_layer) {
+      if (const code c = detail::check(header_, run); c != code::ok) {
+        state_ = state::failed;
+        return refuse(c);
+      }
+
       out = write_run(run.position, run.blocks, std::move(out));
     }
 
     out = write(detail::token_end_of_blocks, std::move(out));
 
     for (const text_run &run : f.text_layer) {
+      if (const code c = detail::check(header_, run); c != code::ok) {
+        state_ = state::failed;
+        return refuse(c);
+      }
+
       out = write_run(run.position, run.text, std::move(out));
     }
 
@@ -939,7 +951,7 @@ public:
   }
 
 private:
-  enum class state : std::uint8_t { initial, started, finished };
+  enum class state : std::uint8_t { initial, started, finished, failed };
 
   state state_ = state::initial;
   header header_{};

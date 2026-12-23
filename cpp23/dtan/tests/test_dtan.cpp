@@ -139,9 +139,15 @@ TEST_CASE("encoder_refusals") {
   CHECK(out.empty());
   CHECK(encoder.start({{0, 3, 0}, {2, 1}, 0}, o).has_value());
   CHECK(refused(encoder.start(sample_header, o), dtan::code::out_of_order));
-  CHECK(refused(encoder.put({false, {{{1, 0}, {1, 2}}}, {}}, o),
+
+  // The second run is refused: the first is written, and the stream ends.
+  const std::size_t header_size = out.size();
+
+  CHECK(refused(encoder.put({false, {{{0, 0}, {7}}, {{1, 0}, {1, 2}}}, {}}, o),
                 dtan::code::outside_grid));
-  CHECK(encoder.finish(o).has_value());
+  CHECK(out.size() == header_size + 5);
+  CHECK(std::to_integer<int>(out.back()) == 7);
+  CHECK(refused(encoder.put({false, {}, {}}, o), dtan::code::out_of_order));
   CHECK(refused(encoder.finish(o), dtan::code::out_of_order));
 }
 
@@ -162,7 +168,12 @@ TEST_CASE("composer") {
   CHECK(at() == dtan::cell{0, 0xFF});
   CHECK(composer.apply({true, {}, {}}).has_value());
   CHECK(at() == dtan::cell{0, 0});
-  CHECK(!composer.apply({false, {}, {{{0, 0}, "\xC0"}}}).has_value());
+  // The second text run is refused: the runs before it stay applied.
+  CHECK(!composer
+             .apply(
+                 {false, {{{3, 0}, {0x39}}}, {{{3, 0}, "B"}, {{3, 0}, "\xC0"}}})
+             .has_value());
+  CHECK(at() == dtan::cell{U'B', 0x39});
   CHECK(dtan::composer::create({{0, 3, 0}, {1ULL << 32, 1ULL << 32}, 0}) ==
         std::unexpected(dtan::error{dtan::code::too_large, 0}));
 }

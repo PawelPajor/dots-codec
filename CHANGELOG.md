@@ -5,6 +5,13 @@ Copyright (c) 2026 Pawel Pajor
 
 # Changelog
 
+## cpp23/0.3.2 (unreleased)
+
+- `encoder::put` and `composer::apply` check each run when its turn
+  comes, not the whole frame first: the runs before a refused one are
+  written or applied. After a refused run, the encoder refuses every
+  call.
+
 ## cpp23/0.3.1 (unreleased)
 
 - `decoder::feed` takes one octet, not a span, and returns the frame

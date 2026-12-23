@@ -45,33 +45,35 @@ struct frame {
 
 namespace detail {
 
-// The stream requirements of a frame of a stream with the header h.
-constexpr auto check(const header &h, const frame &f) -> code {
-  const auto inside = [&](coordinate_2d p) -> bool {
-    return p.x < h.dimensions.x && p.y < h.dimensions.y;
-  };
+// Whether a position is in the grid of a stream with the header h.
+constexpr auto inside(const header &h, coordinate_2d p) -> bool {
+  return p.x < h.dimensions.x && p.y < h.dimensions.y;
+}
 
-  for (const block_run &run : f.block_layer) {
-    if (!inside(run.position) ||
-        run.blocks.size() > h.dimensions.x - run.position.x) {
-      return code::outside_grid;
-    }
+// The stream requirements of a block run of a stream with the header h.
+constexpr auto check(const header &h, const block_run &run) -> code {
+  if (!inside(h, run.position) ||
+      run.blocks.size() > h.dimensions.x - run.position.x) {
+    return code::outside_grid;
   }
 
-  for (const text_run &run : f.text_layer) {
-    std::uint64_t characters = 0;
+  return code::ok;
+}
 
-    if (!inside(run.position)) {
-      return code::outside_grid;
-    }
+// The stream requirements of a text run of a stream with the header h.
+constexpr auto check(const header &h, const text_run &run) -> code {
+  std::uint64_t characters = 0;
 
-    if (!each_character(run.text, [&](char32_t) -> void { ++characters; })) {
-      return code::invalid_text;
-    }
+  if (!inside(h, run.position)) {
+    return code::outside_grid;
+  }
 
-    if (characters > h.dimensions.x - run.position.x) {
-      return code::outside_grid;
-    }
+  if (!each_character(run.text, [&](char32_t) -> void { ++characters; })) {
+    return code::invalid_text;
+  }
+
+  if (characters > h.dimensions.x - run.position.x) {
+    return code::outside_grid;
   }
 
   return code::ok;

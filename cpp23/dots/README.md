@@ -53,8 +53,8 @@ encoder.put({true, {{{0, 0}, {0x39, 0xFF}}}}, std::back_inserter(out));
 encoder.finish(std::back_inserter(out)); // end-of-stream
 ```
 
-Each call checks its input before writing: a refused call writes
-nothing.
+Each run is checked when its turn comes. If one is refused, the runs
+before it are already written, and the stream cannot go on.
 
 ## Building
 

@@ -20,13 +20,11 @@
 
 namespace dots {
 
-/// Writes a stream: start, then put for each frame, then finish. Each call
-/// checks its input whole before writing, so a refused call writes nothing
-/// and changes nothing. A call out of that order is refused with
-/// OUT_OF_ORDER.
+/// Writes a stream: start, then put for each frame, then finish. A call out
+/// of that order is refused with OUT_OF_ORDER, and changes nothing.
 class encoder {
 public:
-  /// Writes the header.
+  /// Writes the header. A refused header writes nothing.
   ///
   /// @tparam O the type of the output iterator
   /// @param h the header
@@ -57,7 +55,9 @@ public:
     return write_leb128(h.frame_rate, std::move(out));
   }
 
-  /// Writes a frame.
+  /// Writes a frame, checking each run when its turn comes. A refused run is
+  /// not written, but what comes before it in the frame is: the stream cannot
+  /// go on, and every later call is refused with OUT_OF_ORDER.
   ///
   /// @tparam O the type of the output iterator
   /// @param f the frame
@@ -70,15 +70,16 @@ public:
       return refuse(code::out_of_order);
     }
 
-    if (const code c = detail::check(header_, f); c != code::ok) {
-      return refuse(c);
-    }
-
     if (f.clear) {
       out = write(detail::token_clear, std::move(out));
     }
 
     for (const run &r : f.runs) {
+      if (const code c = detail::check(header_, r); c != code::ok) {
+        state_ = state::failed;
+        return refuse(c);
+      }
+
       out = write_run(r.position, r.blocks, std::move(out));
     }
 
@@ -102,7 +103,7 @@ public:
   }
 
 private:
-  enum class state : std::uint8_t { initial, started, finished };
+  enum class state : std::uint8_t { initial, started, finished, failed };
 
   state state_ = state::initial;
   header header_{};

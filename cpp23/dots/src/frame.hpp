@@ -33,15 +33,13 @@ struct frame {
 
 namespace detail {
 
-// The stream requirements of a frame of a stream with the header h.
-constexpr auto check(const header &h, const frame &f) -> code {
-
+// The stream requirements of a run of a stream with the header h.
+constexpr auto check(const header &h, const run &r) -> code {
   const auto [width, height] = h.dimensions;
-  for (const run &r : f.runs) {
-    const auto [x, y] = r.position;
-    if (x >= width || y >= height || r.blocks.size() > width - x) {
-      return code::outside_grid;
-    }
+  const auto [x, y] = r.position;
+
+  if (x >= width || y >= height || r.blocks.size() > width - x) {
+    return code::outside_grid;
   }
 
   return code::ok;

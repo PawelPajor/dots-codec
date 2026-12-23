@@ -40,21 +40,22 @@ public:
     return composer(h, std::make_unique<std::uint8_t[]>(size), size);
   }
 
-  /// Applies a frame. A refused frame changes nothing.
+  /// Applies a frame, checking each run when its turn comes. A refused run
+  /// changes nothing and ends the call: the runs before it stay applied.
   ///
   /// @param f the frame
   /// @return nothing, or the error of a frame that breaks a stream
   /// requirement
   auto apply(const frame &f) -> std::expected<void, error> {
-    if (const code c = detail::check(header_, f); c != code::ok) {
-      return std::unexpected(error{c, 0});
-    }
-
     if (f.clear) {
       std::ranges::fill(writable(), std::uint8_t{0x00});
     }
 
     for (const run &r : f.runs) {
+      if (const code c = detail::check(header_, r); c != code::ok) {
+        return std::unexpected(error{c, 0});
+      }
+
       std::ranges::copy(r.blocks, writable().begin() + index(r.position));
     }
 

@@ -219,15 +219,13 @@ struct frame {
 
 namespace detail {
 
-// The stream requirements of a frame of a stream with the header h.
-constexpr auto check(const header &h, const frame &f) -> code {
-
+// The stream requirements of a run of a stream with the header h.
+constexpr auto check(const header &h, const run &r) -> code {
   const auto [width, height] = h.dimensions;
-  for (const run &r : f.runs) {
-    const auto [x, y] = r.position;
-    if (x >= width || y >= height || r.blocks.size() > width - x) {
-      return code::outside_grid;
-    }
+  const auto [x, y] = r.position;
+
+  if (x >= width || y >= height || r.blocks.size() > width - x) {
+    return code::outside_grid;
   }
 
   return code::ok;
@@ -258,21 +256,22 @@ public:
     return composer(h, std::make_unique<std::uint8_t[]>(size), size);
   }
 
-  /// Applies a frame. A refused frame changes nothing.
+  /// Applies a frame, checking each run when its turn comes. A refused run
+  /// changes nothing and ends the call: the runs before it stay applied.
   ///
   /// @param f the frame
   /// @return nothing, or the error of a frame that breaks a stream
   /// requirement
   auto apply(const frame &f) -> std::expected<void, error> {
-    if (const code c = detail::check(header_, f); c != code::ok) {
-      return std::unexpected(error{c, 0});
-    }
-
     if (f.clear) {
       std::ranges::fill(writable(), std::uint8_t{0x00});
     }
 
     for (const run &r : f.runs) {
+      if (const code c = detail::check(header_, r); c != code::ok) {
+        return std::unexpected(error{c, 0});
+      }
+
       std::ranges::copy(r.blocks, writable().begin() + index(r.position));
     }
 
@@ -671,13 +670,11 @@ private:
 
 namespace dots {
 
-/// Writes a stream: start, then put for each frame, then finish. Each call
-/// checks its input whole before writing, so a refused call writes nothing
-/// and changes nothing. A call out of that order is refused with
-/// OUT_OF_ORDER.
+/// Writes a stream: start, then put for each frame, then finish. A call out
+/// of that order is refused with OUT_OF_ORDER, and changes nothing.
 class encoder {
 public:
-  /// Writes the header.
+  /// Writes the header. A refused header writes nothing.
   ///
   /// @tparam O the type of the output iterator
   /// @param h the header
@@ -708,7 +705,9 @@ public:
     return write_leb128(h.frame_rate, std::move(out));
   }
 
-  /// Writes a frame.
+  /// Writes a frame, checking each run when its turn comes. A refused run is
+  /// not written, but what comes before it in the frame is: the stream cannot
+  /// go on, and every later call is refused with OUT_OF_ORDER.
   ///
   /// @tparam O the type of the output iterator
   /// @param f the frame
@@ -721,15 +720,16 @@ public:
       return refuse(code::out_of_order);
     }
 
-    if (const code c = detail::check(header_, f); c != code::ok) {
-      return refuse(c);
-    }
-
     if (f.clear) {
       out = write(detail::token_clear, std::move(out));
     }
 
     for (const run &r : f.runs) {
+      if (const code c = detail::check(header_, r); c != code::ok) {
+        state_ = state::failed;
+        return refuse(c);
+      }
+
       out = write_run(r.position, r.blocks, std::move(out));
     }
 
@@ -753,7 +753,7 @@ public:
   }
 
 private:
-  enum class state : std::uint8_t { initial, started, finished };
+  enum class state : std::uint8_t { initial, started, finished, failed };
 
   state state_ = state::initial;
   header header_{};

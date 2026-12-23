@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Pawel Pajor
 
 cmake_minimum_required(VERSION 3.21)
-project(dots_stream_cpp23 VERSION 0.3.1 LANGUAGES CXX)
+project(dots_stream_cpp23 VERSION 0.3.2 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 
