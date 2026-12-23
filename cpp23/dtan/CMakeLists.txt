@@ -52,7 +52,7 @@ if(PROJECT_IS_TOP_LEVEL)
     if(MSVC)
       target_compile_options(${target} PRIVATE /W4 /WX /permissive-)
     else()
-      target_compile_options(${target} PRIVATE -Wall -Wextra -pedantic -Werror)
+      target_compile_options(${target} PRIVATE -Wall -Wextra -Wshadow -pedantic -Werror)
     endif()
   endfunction()
 
