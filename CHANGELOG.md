@@ -5,7 +5,7 @@ Copyright (c) 2026 Pawel Pajor
 
 # Changelog
 
-## 0.3.2 (unreleased)
+## 0.3.2 - 2026-12-23
 
 - cpp23
 
@@ -52,14 +52,14 @@ Copyright (c) 2026 Pawel Pajor
   - The readers and writers use their `Stream` one octet at a time, without
     buffers of their own. A reader takes nothing after end-of-stream.
 
-## cpp23/0.3.2 (unreleased)
+## cpp23/0.3.1 - 2026-12-20
 
 - `decoder::feed` takes one octet, not a span, and returns the frame
   that ends at it; `fed` is removed.
 - The examples read and write the file directly, without buffers of
   their own.
 
-## 0.3.0 (unreleased)
+## 0.3.0 - 2026-12-18
 
 The ports follow
 [dots-stream 0.3.0](https://github.com/PawelPajor/dots-stream/releases/tag/0.3.0),
