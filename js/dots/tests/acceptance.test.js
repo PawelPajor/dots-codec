@@ -45,32 +45,35 @@ const streams = [
 
 function read(data, piece) {
   const decoder = new Decoder();
-  const frames = [];
+  const events = [];
 
   for (let i = 0; i < data.length; i += piece) {
-    frames.push(...decoder.feed(data.subarray(i, i + piece)));
+    events.push(...decoder.feed(data.subarray(i, i + piece)));
   }
   decoder.finish();
-  return { header: decoder.header, frames };
+  return { header: decoder.header, events };
 }
 
-function write(header, frames) {
+function write(header, events) {
   const encoder = new Encoder();
 
   return Buffer.concat([
     encoder.start(header),
-    ...frames.map((frame) => encoder.put(frame)),
+    ...events.map((event) => encoder.put(event)),
     encoder.finish(),
   ]);
 }
 
 // The surface of each frame, as a .surface file has it.
-function surfaces(header, frames) {
+function surfaces(header, events) {
   const composer = new Composer(header);
   let surface = '';
 
-  for (const frame of frames) {
-    composer.apply(frame);
+  for (const event of events) {
+    composer.apply(event);
+    if (event.type !== 'endOfFrame') {
+      continue;
+    }
     for (let y = 0; y < header.rows; ++y) {
       for (let x = 0; x < header.columns; ++x) {
         surface += braille(composer.block(x, y));
@@ -111,8 +114,8 @@ for (const path of streams) {
         return;
       }
 
-      const { header, frames } = read(data, piece);
-      const written = write(header, frames);
+      const { header, events } = read(data, piece);
+      const written = write(header, events);
 
       assert.deepEqual(written, Buffer.from(data.subarray(0, written.length)));
       if (meta.header) {
@@ -126,7 +129,7 @@ for (const path of streams) {
       }
       if (existsSync(`${base}.surface`)) {
         assert.equal(
-          empty(surfaces(header, frames)),
+          empty(surfaces(header, events)),
           empty(readFileSync(`${base}.surface`, 'utf8')),
         );
       }

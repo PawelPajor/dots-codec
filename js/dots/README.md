@@ -13,22 +13,35 @@ and gives octets.
 import { Composer, Decoder, Encoder } from 'dots-codec';
 
 const decoder = new Decoder();
-const frames = decoder.feed(bytes);   // in pieces of any size
-decoder.finish();
+let composer;
 
-const composer = new Composer(decoder.header);
-for (const frame of frames) {
-  composer.apply(frame);
-  composer.block(0, 0);               // 0 to 255
+for (const piece of pieces) {         // of any size
+  for (const event of decoder.feed(piece)) {
+    composer ??= new Composer(decoder.header);
+    composer.apply(event);
+    if (event.type === 'endOfFrame') {
+      composer.block(0, 0);            // 0 to 255
+    }
+  }
 }
+decoder.finish();
 
 const encoder = new Encoder();
 out.write(encoder.start({ columns: 16, rows: 4, frameRate: 10 }));
-out.write(encoder.put({ clear: true, runs: [{ x: 0, y: 0, blocks: [0x35] }] }));
+out.write(encoder.put({ type: 'run', x: 0, y: 0, blocks: [0x35] }));
+out.write(encoder.put({ type: 'endOfFrame' }));
 out.write(encoder.finish());
 ```
 
-A frame is `{ clear, runs: [{ x, y, blocks }] }`.
+A stream is read, composed and written event by event. No frame is ever
+held whole. An event is one of:
+
+- `{ type: 'clear' }`, first in its frame, if the frame has one
+- `{ type: 'run', x, y, blocks }`
+- `{ type: 'endOfFrame' }`
+
+Each run is checked when it is applied or written: a refused one changes
+nothing, and the runs before it stay.
 
 ## Errors
 

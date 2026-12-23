@@ -31,6 +31,16 @@ Copyright (c) 2026 Pawel Pajor
     when its turn comes. `Writer` raises `ValueError` for an event out of
     order.
 
+- js
+
+  - `Decoder.feed` gives one event at a time, a clear, a run or an
+    `endOfFrame`, not whole frames: the decoder holds one run at most. The
+    events are read as they are taken, and an error comes after the events
+    before it.
+  - `Composer.apply` and `Encoder.put` take an event, and check each run
+    when its turn comes.
+  - `dtan`: a text that starts with U+FEFF keeps it when read.
+
 ## cpp23/0.3.1 (unreleased)
 
 - `decoder::feed` takes one octet, not a span, and returns the frame

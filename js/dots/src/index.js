@@ -47,6 +47,8 @@ export class DotsError extends Error {
   }
 }
 
+const nothing = new Uint8Array(0);
+
 // Event types of the c99 reader.
 const NONE = 0;
 const HEADER = 1;
@@ -116,33 +118,37 @@ function check(e, status, offset) {
     throw new DotsError(e.dots_js_result_code(), offset);
   }
   if (status === OUT_OF_ORDER) {
-    throw new Error('a call out of order: start, put for each frame, finish');
+    throw new Error('a call out of order');
   }
   if (status !== OK) {
     throw new Error(`the writer refused an event: status ${status}`);
   }
 }
 
-// Gives a frame, event by event, to the writer or the composer of an
-// instance. Each status goes to step, with the octets of the event.
-function putFrame(e, to, { clear = false, runs = [] }, step) {
+// The data of a run, in octets.
+function dataOf(run) {
+  return run.blocks instanceof Uint8Array
+    ? run.blocks
+    : Uint8Array.from(run.blocks);
+}
+
+// Gives a run to the writer or the composer of an instance, in chunks. Each
+// status goes to step.
+function putRun(e, to, { x, y }, data, step) {
   const capacity = e.dots_js_input_capacity();
 
-  step(e.dots_js_put_frame(to, clear ? 1 : 0));
-  for (const { x, y, blocks } of runs) {
-    const data = Uint8Array.from(blocks);
+  step(e.dots_js_put_run(to, value(x, 'x'), value(y, 'y'), data.length));
+  for (let start = 0; start < data.length; start += capacity) {
+    const chunk = data.subarray(start, start + capacity);
 
-    step(e.dots_js_put_run(to, value(x, 'x'), value(y, 'y'), data.length));
-    for (let start = 0; start < data.length; start += capacity) {
-      const chunk = data.subarray(start, start + capacity);
-
-      new Uint8Array(e.memory.buffer, e.dots_js_input() >>> 0,
-        chunk.length).set(chunk);
-      step(e.dots_js_put_chunk(to, chunk.length));
-    }
+    new Uint8Array(e.memory.buffer, e.dots_js_input() >>> 0,
+      chunk.length).set(chunk);
+    step(e.dots_js_put_chunk(to, chunk.length));
   }
-  step(e.dots_js_put_end(to, END_OF_BLOCKS));
 }
+
+const notAnEvent = (event) =>
+  new TypeError(`not an event: type ${event?.type}`);
 
 // The octets of the event the writer of an instance wrote last.
 function written(e) {
@@ -165,20 +171,29 @@ function concat(parts) {
 }
 
 /**
- * A push decoder: give it the stream in pieces of any size, in order.
- * A frame is { clear, runs: [{ x, y, blocks }] }.
+ * A push decoder: give it the stream in pieces of any size, in order. It
+ * gives the stream event by event, and holds one run at most, never a
+ * frame. An event is one of
+ *
+ * - { type: 'clear' }, first in its frame, if the frame has one
+ * - { type: 'run', x, y, blocks }, blocks being a Uint8Array
+ * - { type: 'endOfFrame' }
  *
  * @example
  * const decoder = new Decoder();
- * for (const frame of decoder.feed(bytes)) { ... }
+ * for (const event of decoder.feed(bytes)) { ... }
  * decoder.finish();
  */
 export class Decoder {
   #e = instance();
-  #frame = null;
-  #run = null;
+  #piece = nothing; // what the instance has not taken yet
+  #run = null; // the run being read
+  #left = 0; // its octets still to come
+  #data = new Uint8Array(64); // its octets so far, reused for each run
+  #size = 0;
+  #error = null;
 
-  /** The header, once read: null before. */
+  /** The header, once fed: null before. */
   header = null;
 
   constructor() {
@@ -186,111 +201,172 @@ export class Decoder {
   }
 
   /**
-   * Reads the next piece of the stream.
+   * Takes the next piece of the stream, and gives its events. They are read
+   * as they are taken, so the piece must not change before that. Events not
+   * taken when the next piece comes are given with those of that piece.
    *
-   * @param {Uint8Array} data
-   * @returns {object[]} the frames it completes
-   * @throws {DotsError} if the stream fails, then at every later call
+   * @param {Uint8Array} piece
+   * @returns {Iterable<object>} the events
+   * @throws {DotsError} where the stream fails, then at every later call
    */
-  feed(data) {
-    const e = this.#e;
-    const capacity = e.dots_js_input_capacity();
-    const frames = [];
-
-    for (let start = 0; start === 0 || start < data.length;
-      start += capacity) {
-      const piece = data.subarray(start, start + capacity);
-
-      new Uint8Array(e.memory.buffer, e.dots_js_input() >>> 0,
-        piece.length).set(piece);
-      e.dots_js_supply(piece.length);
-      for (let type = e.dots_js_next(); type !== NONE;
-        type = e.dots_js_next()) {
-        this.#handle(type, frames);
-      }
+  feed(piece) {
+    if (this.#error) {
+      throw this.#error;
     }
-    return frames;
+    this.#piece = this.#piece.length === 0 ? piece : concat([this.#piece, piece]);
+    if (this.header === null) {
+      this.#next(true);
+    }
+    return this.#events();
   }
 
   /**
-   * Ends the input.
+   * Ends the input. Events not taken are dropped.
    *
    * @throws {DotsError} TRUNCATED if the stream has not ended
    */
   finish() {
+    while (this.#next() !== null);
     if (this.#e.dots_js_finish() === ERROR) {
       this.#fail();
     }
   }
 
-  #fail() {
-    throw new DotsError(this.#e.dots_js_code(), this.#e.dots_js_offset());
-  }
-
-  #handle(type, frames) {
-    const e = this.#e;
-
-    switch (type) {
-      case HEADER:
-        this.header = {
-          version: {
-            major: e.dots_js_major(),
-            minor: e.dots_js_minor(),
-            update: e.dots_js_update(),
-          },
-          columns: e.dots_js_columns(),
-          rows: e.dots_js_rows(),
-          frameRate: e.dots_js_frame_rate(),
-        };
-        break;
-      case FRAME:
-        this.#frame = { clear: e.dots_js_clear() !== 0, runs: [] };
-        break;
-      case RUN:
-        this.#run = { x: e.dots_js_run_x(), y: e.dots_js_run_y(), parts: [] };
-        this.#frame.runs.push(this.#run);
-        break;
-      case CHUNK:
-        this.#run.parts.push(
-          new Uint8Array(e.memory.buffer, e.dots_js_chunk() >>> 0,
-            e.dots_js_chunk_size()).slice(),
-        );
-        break;
-      case END_OF_BLOCKS:
-        frames.push(this.#done());
-        break;
-      case ERROR:
-        this.#fail();
+  *#events() {
+    for (let event = this.#next(); event !== null; event = this.#next()) {
+      yield event;
     }
   }
 
-  // The frame read, its runs joined.
-  #done() {
-    const { clear, runs } = this.#frame;
+  // The next event, or null if the piece ends before it, or, if asked,
+  // once the header is read.
+  #next(untilHeader = false) {
+    const e = this.#e;
 
-    this.#frame = null;
-    this.#run = null;
+    if (this.#error) {
+      throw this.#error;
+    }
+    for (;;) {
+      switch (e.dots_js_next()) {
+        case NONE:
+          if (this.#piece.length === 0) {
+            return null;
+          }
+          this.#supply();
+          break;
+        case HEADER:
+          this.header = this.#readHeader();
+          if (untilHeader) {
+            return null;
+          }
+          break;
+        case FRAME:
+          if (e.dots_js_clear()) {
+            return { type: 'clear' };
+          }
+          break;
+        case RUN:
+          this.#run = {
+            type: 'run',
+            x: e.dots_js_run_x(),
+            y: e.dots_js_run_y(),
+          };
+          this.#left = e.dots_js_run_count();
+          this.#size = 0;
+          if (this.#left === 0) {
+            return this.#endRun();
+          }
+          break;
+        case CHUNK:
+          this.#take(new Uint8Array(e.memory.buffer, e.dots_js_chunk() >>> 0,
+            e.dots_js_chunk_size()));
+          if (this.#left === 0) {
+            return this.#endRun();
+          }
+          break;
+        case END_OF_BLOCKS:
+          return { type: 'endOfFrame' };
+        case END_OF_STREAM:
+          this.#piece = nothing; // STR-2
+          break;
+        case ERROR:
+          this.#fail();
+      }
+    }
+  }
+
+  // Gives the instance as much of the piece as it takes.
+  #supply() {
+    const e = this.#e;
+    const part = this.#piece.subarray(0, e.dots_js_input_capacity());
+
+    new Uint8Array(e.memory.buffer, e.dots_js_input() >>> 0,
+      part.length).set(part);
+    e.dots_js_supply(part.length);
+    this.#piece = this.#piece.subarray(part.length);
+  }
+
+  #readHeader() {
+    const e = this.#e;
+
     return {
-      clear,
-      runs: runs.map(({ x, y, parts }) => ({ x, y, blocks: concat(parts) })),
+      version: {
+        major: e.dots_js_major(),
+        minor: e.dots_js_minor(),
+        update: e.dots_js_update(),
+      },
+      columns: e.dots_js_columns(),
+      rows: e.dots_js_rows(),
+      frameRate: e.dots_js_frame_rate(),
     };
+  }
+
+  // Adds a chunk to the run.
+  #take(chunk) {
+    const size = this.#size + chunk.length;
+
+    if (size > this.#data.length) {
+      const larger = new Uint8Array(Math.max(size, 2 * this.#data.length));
+
+      larger.set(this.#data.subarray(0, this.#size));
+      this.#data = larger;
+    }
+    this.#data.set(chunk, this.#size);
+    this.#size = size;
+    this.#left -= chunk.length;
+  }
+
+  #endRun() {
+    const run = this.#run;
+
+    this.#run = null;
+    run.blocks = this.#data.slice(0, this.#size);
+    return run;
+  }
+
+  #fail() {
+    this.#error = new DotsError(this.#e.dots_js_code(),
+      this.#e.dots_js_offset());
+    throw this.#error;
   }
 }
 
 /**
- * An encoder, in three steps: start, put for each frame, finish. Each
- * gives its octets. A frame that breaks a stream requirement is refused
- * whole, and the encoder stays usable.
+ * An encoder: start, put for each event, finish. Each gives its octets. A
+ * run that breaks a stream requirement is refused, and the encoder can go
+ * on.
  *
  * @example
  * const encoder = new Encoder();
  * out.write(encoder.start({ columns: 16, rows: 4, frameRate: 10 }));
- * out.write(encoder.put({ clear: true, runs: [] }));
+ * out.write(encoder.put({ type: 'clear' }));
+ * out.write(encoder.put({ type: 'endOfFrame' }));
  * out.write(encoder.finish());
  */
 export class Encoder {
   #e = instance();
   #written = 0;
+  #inFrame = false;
 
   constructor() {
     this.#e.dots_js_writer_init();
@@ -312,27 +388,28 @@ export class Encoder {
   }
 
   /**
-   * Encodes a frame, as Decoder gives it.
+   * Encodes an event, as Decoder gives it. In a frame come a clear, if
+   * any, its runs, then an endOfFrame.
    *
    * @returns {Uint8Array} its octets
-   * @throws {DotsError} if the frame breaks a stream requirement
+   * @throws {DotsError} if a run breaks a stream requirement
    */
-  put(frame) {
+  put(event) {
     const e = this.#e;
     const parts = [];
-    let offset = this.#written;
+    const step = (status) => {
+      check(e, status, this.#written);
+      parts.push(written(e));
+    };
 
     e.dots_js_save();
     try {
-      putFrame(e, TO_WRITER, frame, (status) => {
-        check(e, status, offset);
-        parts.push(written(e));
-        offset += parts.at(-1).length;
-      });
+      this.#put(event, step);
     } catch (error) {
       e.dots_js_restore();
       throw error;
     }
+    this.#inFrame = event.type !== 'endOfFrame';
     return this.#emit(parts);
   }
 
@@ -348,8 +425,30 @@ export class Encoder {
     return this.#emit([written(e)]);
   }
 
+  #put(event, step) {
+    const e = this.#e;
+
+    if (event.type === 'clear') {
+      step(e.dots_js_put_frame(TO_WRITER, 1));
+      return;
+    }
+    if (!this.#inFrame) {
+      step(e.dots_js_put_frame(TO_WRITER, 0));
+    }
+    switch (event.type) {
+      case 'run':
+        putRun(e, TO_WRITER, event, dataOf(event), step);
+        break;
+      case 'endOfFrame':
+        step(e.dots_js_put_end(TO_WRITER, END_OF_BLOCKS));
+        break;
+      default:
+        throw notAnEvent(event);
+    }
+  }
+
   #emit(parts) {
-    const octets = concat(parts);
+    const octets = parts.length === 1 ? parts[0] : concat(parts);
 
     this.#written += octets.length;
     return octets;
@@ -357,9 +456,10 @@ export class Encoder {
 }
 
 /**
- * The state of the grid: frames applied, in stream order, to the
- * initial state. A frame that breaks a stream requirement is refused
- * whole, and the state stays as it was.
+ * The state of the grid: events applied, in stream order, to the initial
+ * state. At an endOfFrame, the state is the one the frame leaves. A run
+ * that breaks a stream requirement is refused, and the state stays as it
+ * was.
  */
 export class Composer {
   #e = instance();
@@ -380,27 +480,42 @@ export class Composer {
     if (code !== 0) {
       throw new DotsError(code, 0);
     }
+    // The writer checks each run, from this state: the start of a frame.
+    check(e, e.dots_js_put_frame(TO_WRITER, 0), 0);
+    e.dots_js_save();
     this.columns = header.columns;
     this.rows = header.rows;
   }
 
   /**
-   * Applies a frame.
+   * Applies an event.
    *
-   * @param {object} frame a frame, as Decoder gives it
-   * @throws {DotsError} if the frame breaks a stream requirement
+   * @param {object} event an event, as Decoder gives it
+   * @throws {DotsError} if a run breaks a stream requirement
    */
-  apply(frame) {
-    const e = this.#e;
-
-    e.dots_js_save();
-    try {
-      putFrame(e, TO_WRITER, frame, (status) => check(e, status, 0));
-    } catch (error) {
-      e.dots_js_restore();
-      throw error;
+  apply(event) {
+    switch (event.type) {
+      case 'clear':
+        this.#e.dots_js_put_frame(TO_COMPOSER, 1);
+        break;
+      case 'run':
+        this.#applyRun(event);
+        break;
+      case 'endOfFrame':
+        break;
+      default:
+        throw notAnEvent(event);
     }
-    putFrame(e, TO_COMPOSER, frame, () => {});
+  }
+
+  #applyRun(run) {
+    const e = this.#e;
+    const data = dataOf(run);
+    const step = (status) => check(e, status, 0);
+
+    e.dots_js_restore();
+    putRun(e, TO_WRITER, run, data, step);
+    putRun(e, TO_COMPOSER, run, data, step);
   }
 
   /**
