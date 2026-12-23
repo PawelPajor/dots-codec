@@ -7,10 +7,13 @@ Copyright (c) 2026 Pawel Pajor
 
 ## cpp23/0.3.2 (unreleased)
 
-- `encoder::put` and `composer::apply` check each run when its turn
-  comes, not the whole frame first: the runs before a refused one are
-  written or applied. After a refused run, the encoder refuses every
-  call.
+- `decoder::feed` gives one event at a time, a `clear`, a run or an
+  `end_of_frame`, not a whole frame: the decoder holds one run at most.
+  An error comes after the events before it in its frame.
+- `composer::apply` takes an event, not a frame.
+- `encoder::put` checks each run when its turn comes, not the whole
+  frame first: the runs before a refused one are written. After a
+  refused run, the encoder refuses every call.
 
 ## cpp23/0.3.1 (unreleased)
 

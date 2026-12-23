@@ -8,10 +8,10 @@ Copyright (c) 2026 Pawel Pajor
 C++23 port of DTAN: a single header, `dtan.hpp`, standard library only, written from the specification.
 It needs `std::expected`: GCC 13, or Clang 19 with libstdc++, or later.
 
-The unit is a frame. A `decoder` reads frames one at a time, an
-`encoder` writes them, and a `composer` applies them to the state of
-the grid. Nothing throws: every failure is a `dtan::error` in a
-`std::expected`.
+A `decoder` reads a stream event by event: a clear, a run, the end of a
+frame. It holds one run at most, never a frame. A `composer` applies the
+events to the state of the grid. An `encoder` writes frames. Nothing
+throws: every failure is a `dtan::error` in a `std::expected`.
 
 ## Reading
 
@@ -19,12 +19,12 @@ the grid. Nothing throws: every failure is a `dtan::error` in a
 dtan::decoder decoder;
 
 for (std::byte octet : ...) { // from a file, a socket, memory
-  auto completed = decoder.feed(octet);
+  auto event = decoder.feed(octet);
 
-  if (!completed) {
-    // completed.error(): its code and offset
-  } else if (*completed) {
-    // **completed: the frame that ended at this octet
+  if (!event) {
+    // event.error(): its code and offset
+  } else if (*event) {
+    // **event: the clear, run or end_of_frame that ended at this octet
   }
 }
 
@@ -32,12 +32,12 @@ auto end = decoder.finish(); // TRUNCATED if the stream has not ended
 ```
 
 `decoder.stream_header()` holds the header once it is read. To show
-the frames, apply each to a composer:
+the frames, apply each event to a composer:
 
 ```cpp
 auto composer = dtan::composer::create(*decoder.stream_header());
 
-composer->apply(frame);
+composer->apply(event); // at an end_of_frame, the frame is complete
 composer->cells(); // cell (x, y) at y * columns + x
 ```
 

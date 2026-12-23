@@ -4,9 +4,10 @@
 /// @file dtan.hpp
 /// Reader and writer of DTAN streams, in C++23.
 ///
-/// The unit is a frame. A decoder reads frames, one at a time, from octets
-/// fed to it one by one, an encoder writes frames to an output
-/// iterator, and a composer applies frames to the state of the grid.
+/// A decoder reads a stream from octets fed to it one by one, and gives it
+/// event by event: a clear, a run, the end of a frame. A composer applies the
+/// events to the state of the grid. An encoder writes frames to an output
+/// iterator.
 /// Nothing throws: every failure is an error, in a std::expected. Names in
 /// dtan::detail are not part of the interface, and may change at any time.
 
@@ -26,8 +27,9 @@
  * [DTAN](https://github.com/PawelPajor/dots-stream) streams in one
  * header, dtan.hpp: standard library only.
  *
- * A dtan::decoder reads frames, one at a time, a dtan::encoder writes
- * them, and a dtan::composer applies them to the state of the grid.
+ * A dtan::decoder reads a stream event by event, one run at a time, a
+ * dtan::composer applies the events to the state of the grid, and a
+ * dtan::encoder writes frames.
  *
  * Examples:
  *
@@ -51,5 +53,6 @@
 #include "decoder.hpp"
 #include "encoder.hpp"
 #include "error.hpp"
+#include "event.hpp"
 #include "frame.hpp"
 #include "header.hpp"

@@ -4,9 +4,10 @@
 /// @file dots.hpp
 /// Reader and writer of DOTS streams, in C++23.
 ///
-/// The unit is a frame. A decoder reads frames, one at a time, from octets
-/// fed to it one by one, an encoder writes frames to an output
-/// iterator, and a composer applies frames to the state of the grid.
+/// A decoder reads a stream from octets fed to it one by one, and gives it
+/// event by event: a clear, a run, the end of a frame. A composer applies the
+/// events to the state of the grid. An encoder writes frames to an output
+/// iterator.
 /// Nothing throws: every failure is an error, in a std::expected. Names in
 /// dots::detail are not part of the interface, and may change at any time.
 
@@ -26,8 +27,9 @@
  * [DOTS](https://github.com/PawelPajor/dots-stream) streams in one
  * header, dots.hpp: standard library only.
  *
- * A dots::decoder reads frames, one at a time, a dots::encoder writes
- * them, and a dots::composer applies them to the state of the grid.
+ * A dots::decoder reads a stream event by event, one run at a time, a
+ * dots::composer applies the events to the state of the grid, and a
+ * dots::encoder writes frames.
  *
  * Examples:
  *
@@ -57,6 +59,7 @@
 #include <span>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace dots {
@@ -237,7 +240,26 @@ constexpr auto check(const header &h, const run &r) -> code {
 
 namespace dots {
 
-/// The state of the grid (Section 6 of dots/content.md), frame by frame.
+/// A clear: the frame it begins starts from the initial state.
+struct clear {
+  friend auto operator==(const clear &, const clear &) -> bool = default;
+};
+
+/// The end of a frame.
+struct end_of_frame {
+  friend auto operator==(const end_of_frame &, const end_of_frame &)
+      -> bool = default;
+};
+
+/// A part of a frame, in stream order: a clear, if the frame has one, then
+/// each run, then the end of the frame.
+using event = std::variant<clear, run, end_of_frame>;
+
+} // namespace dots
+
+namespace dots {
+
+/// The state of the grid (Section 6 of dots/content.md), event by event.
 /// Move-only: it owns the blocks.
 class composer {
 public:
@@ -256,23 +278,17 @@ public:
     return composer(h, std::make_unique<std::uint8_t[]>(size), size);
   }
 
-  /// Applies a frame, checking each run when its turn comes. A refused run
-  /// changes nothing and ends the call: the runs before it stay applied.
+  /// Applies an event. A refused run changes nothing. At an end_of_frame,
+  /// the state is the one the frame leaves.
   ///
-  /// @param f the frame
-  /// @return nothing, or the error of a frame that breaks a stream
-  /// requirement
-  auto apply(const frame &f) -> std::expected<void, error> {
-    if (f.clear) {
-      std::ranges::fill(writable(), std::uint8_t{0x00});
-    }
+  /// @param e the event
+  /// @return nothing, or the error of a run that breaks a stream requirement
+  auto apply(const event &e) -> std::expected<void, error> {
+    const code c =
+        std::visit([this](const auto &part) { return set(part); }, e);
 
-    for (const run &r : f.runs) {
-      if (const code c = detail::check(header_, r); c != code::ok) {
-        return std::unexpected(error{c, 0});
-      }
-
-      std::ranges::copy(r.blocks, writable().begin() + index(r.position));
+    if (c != code::ok) {
+      return std::unexpected(error{c, 0});
     }
 
     return {};
@@ -293,6 +309,23 @@ private:
   composer(const header &h, std::unique_ptr<std::uint8_t[]> blocks,
            std::size_t size)
       : header_{h}, blocks_{std::move(blocks)}, size_{size} {}
+
+  auto set(const clear & /*unused*/) -> code {
+    std::ranges::fill(writable(), std::uint8_t{0x00});
+    return code::ok;
+  }
+
+  auto set(const run &r) -> code {
+    const code c = detail::check(header_, r);
+
+    if (c == code::ok) {
+      std::ranges::copy(r.blocks, writable().begin() + index(r.position));
+    }
+
+    return c;
+  }
+
+  auto set(const end_of_frame & /*unused*/) -> code { return code::ok; }
 
   auto writable() noexcept -> std::span<std::uint8_t> {
     return {blocks_.get(), size_};
@@ -357,26 +390,27 @@ inline constexpr std::uint8_t fourcc[] = {0x64, 0x6F, 0x74, 0x73};
 
 namespace dots {
 
-/// Reads a stream fed octet by octet, in order.
+/// Reads a stream fed octet by octet, in order. Holds one run at most, never
+/// a frame.
 class decoder {
 public:
   /// Reads the next octet of the stream. After end-of-stream, ignores it
   /// (STR-2); after an error, gives the error again.
   ///
   /// @param octet the next octet of the stream
-  /// @return the frame that ends at this octet, or nothing if none does, or
+  /// @return the event that ends at this octet, or nothing if none does, or
   /// the error of the stream
-  auto feed(std::byte octet) -> std::expected<std::optional<frame>, error> {
-    std::optional<frame> completed;
+  auto feed(std::byte octet) -> std::expected<std::optional<event>, error> {
+    std::optional<event> ended;
 
-    step(std::to_integer<std::uint8_t>(octet), completed);
+    step(std::to_integer<std::uint8_t>(octet), ended);
     ++offset_;
 
     if (failure_) {
       return std::unexpected(*failure_);
     }
 
-    return completed;
+    return ended;
   }
 
   /// Ends the input.
@@ -435,7 +469,6 @@ private:
   header_field_offset field_offset_{header_field_offset::major};
   detail::leb128_reader leb128_;
   std::uint64_t leb128_offset_ = 0;
-  frame frame_{};
   coordinate_2d position_{};
   std::uint64_t remaining_ = 0; // octets of the run still to come
   std::vector<std::uint8_t> blocks_;
@@ -472,7 +505,7 @@ private:
     return done.value;
   }
 
-  auto step(std::uint8_t octet, std::optional<frame> &completed) -> void {
+  auto step(std::uint8_t octet, std::optional<event> &ended) -> void {
 
     switch (state_) {
 
@@ -491,23 +524,23 @@ private:
       return;
 
     case state::frame_start:
-      frame_start(octet, completed);
+      frame_start(octet, ended);
       return;
 
     case state::runs:
-      runs(octet, completed);
+      runs(octet, ended);
       return;
 
     case state::run_x:
     case state::run_y:
     case state::run_count:
       if (const auto value = leb128(octet)) {
-        run_field(*value);
+        run_field(*value, ended);
       }
       return;
 
     case state::run_data:
-      run_data(octet);
+      run_data(octet, ended);
       return;
 
     case state::ended:
@@ -572,8 +605,7 @@ private:
     }
   }
 
-  auto frame_start(std::uint8_t octet, std::optional<frame> &completed)
-      -> void {
+  auto frame_start(std::uint8_t octet, std::optional<event> &ended) -> void {
 
     switch (octet) {
 
@@ -582,15 +614,14 @@ private:
       return;
 
     case detail::token_clear:
-      frame_ = frame{true, {}};
+      ended = clear{};
       state_ = state::runs;
       return;
 
     case detail::token_start_of_run:
     case detail::token_end_of_blocks:
-      frame_ = frame{false, {}};
       state_ = state::runs;
-      runs(octet, completed);
+      runs(octet, ended);
       return;
 
     default:
@@ -600,19 +631,18 @@ private:
   }
 
   // An octet where a run or end-of-blocks comes.
-  auto runs(std::uint8_t octet, std::optional<frame> &completed) -> void {
+  auto runs(std::uint8_t octet, std::optional<event> &ended) -> void {
     if (octet == detail::token_start_of_run) {
       state_ = state::run_x;
     } else if (octet != detail::token_end_of_blocks) {
       fail(code::malformed, offset_);
     } else {
-      completed = std::move(frame_);
-      frame_ = {};
+      ended = end_of_frame{};
       state_ = state::frame_start;
     }
   }
 
-  auto run_field(std::uint64_t value) -> void {
+  auto run_field(std::uint64_t value, std::optional<event> &ended) -> void {
 
     switch (state_) {
 
@@ -638,7 +668,7 @@ private:
       remaining_ = value;
       state_ = state::run_data;
       if (remaining_ == 0) {
-        end_run();
+        end_run(ended);
       }
       return;
 
@@ -648,7 +678,7 @@ private:
     }
   }
 
-  auto run_data(std::uint8_t octet) -> void {
+  auto run_data(std::uint8_t octet, std::optional<event> &ended) -> void {
     if (blocks_.size() >= header_->dimensions.x - position_.x) {
       fail(code::outside_grid, offset_);
       return;
@@ -656,12 +686,12 @@ private:
 
     blocks_.push_back(octet);
     if (--remaining_ == 0) {
-      end_run();
+      end_run(ended);
     }
   }
 
-  auto end_run() -> void {
-    frame_.runs.push_back(run{position_, std::exchange(blocks_, {})});
+  auto end_run(std::optional<event> &ended) -> void {
+    ended = run{position_, std::exchange(blocks_, {})};
     state_ = state::runs;
   }
 };

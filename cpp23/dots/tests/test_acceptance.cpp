@@ -22,6 +22,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 namespace {
@@ -111,7 +112,7 @@ auto utf8(char32_t c, std::string &out) -> void {
 
 struct outcome {
   std::optional<dots::header> header;
-  std::vector<dots::frame> frames;
+  std::vector<dots::event> events;
   dots::error result;
 };
 
@@ -128,7 +129,7 @@ auto decode(std::span<const std::byte> stream) -> outcome {
       break;
     }
     if (*got) {
-      o.frames.push_back(std::move(**got));
+      o.events.push_back(std::move(**got));
     }
   }
   if (o.result.reason == dots::code::ok) {
@@ -147,14 +148,22 @@ auto surface(const outcome &o) -> std::string {
   if (!composer) {
     return "composer refused the header";
   }
-  for (const dots::frame &f : o.frames) {
-    if (!composer->apply(f)) {
-      return "composer refused a frame";
+
+  for (const dots::event &e : o.events) {
+
+    if (!composer->apply(e)) {
+      return "composer refused an event";
     }
+
+    if (!std::holds_alternative<dots::end_of_frame>(e)) {
+      continue;
+    }
+
     for (const std::uint8_t block : composer->blocks()) {
       utf8(dots::braille(block), out);
     }
   }
+
   return out;
 }
 
@@ -165,11 +174,22 @@ auto encode(const outcome &o) -> std::vector<std::byte> {
   if (!encoder.start(*o.header, std::back_inserter(out))) {
     return {};
   }
-  for (const dots::frame &f : o.frames) {
-    if (!encoder.put(f, std::back_inserter(out))) {
-      return {};
+
+  dots::frame frame{};
+
+  for (const dots::event &e : o.events) {
+    if (std::holds_alternative<dots::clear>(e)) {
+      frame.clear = true;
+    } else if (const auto *run = std::get_if<dots::run>(&e)) {
+      frame.runs.push_back(*run);
+    } else {
+      if (!encoder.put(frame, std::back_inserter(out))) {
+        return {};
+      }
+      frame = {};
     }
   }
+
   (void)encoder.finish(std::back_inserter(out));
   return out;
 }
@@ -182,6 +202,7 @@ auto fail(const std::string &what) -> int {
 } // namespace
 
 auto main(int argc, char **argv) -> int {
+
   if (argc != 3) {
     return fail("usage: test_acceptance <suite> <case>");
   }
@@ -220,10 +241,12 @@ auto main(int argc, char **argv) -> int {
 
     return got == want ? 0 : fail(got + ", want " + want);
   }
+
   if (decoded.result.reason != dots::code::ok) {
     return fail(std::string(dots::code_name(decoded.result.reason)) + " at " +
                 std::to_string(decoded.result.offset));
   }
+
   if (accept) {
     const auto want = meta_header(meta);
 
@@ -234,6 +257,7 @@ auto main(int argc, char **argv) -> int {
       return fail("header differs");
     }
   }
+
   if (std::filesystem::exists(base.string() + ".surface") &&
       surface(decoded) != read(base.string() + ".surface")) {
     return fail("surface differs");
@@ -247,5 +271,6 @@ auto main(int argc, char **argv) -> int {
       !std::ranges::equal(again, stream.first(again.size()))) {
     return fail("written again, the octets differ");
   }
+
   return 0;
 }

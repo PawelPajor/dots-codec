@@ -22,6 +22,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 namespace {
@@ -111,7 +112,7 @@ auto utf8(char32_t c, std::string &out) -> void {
 
 struct outcome {
   std::optional<dtan::header> header;
-  std::vector<dtan::frame> frames;
+  std::vector<dtan::event> events;
   dtan::error result;
 };
 
@@ -128,7 +129,7 @@ auto decode(std::span<const std::byte> stream) -> outcome {
       break;
     }
     if (*got) {
-      o.frames.push_back(std::move(**got));
+      o.events.push_back(std::move(**got));
     }
   }
   if (o.result.reason == dtan::code::ok) {
@@ -147,9 +148,12 @@ auto surface(const outcome &o) -> std::string {
   if (!composer) {
     return "composer refused the header";
   }
-  for (const dtan::frame &f : o.frames) {
-    if (!composer->apply(f)) {
-      return "composer refused a frame";
+  for (const dtan::event &e : o.events) {
+    if (!composer->apply(e)) {
+      return "composer refused an event";
+    }
+    if (!std::holds_alternative<dtan::end_of_frame>(e)) {
+      continue;
     }
     for (const dtan::cell &c : composer->cells()) {
       utf8(c.character != 0 ? c.character : dtan::braille(c.block), out);
@@ -165,9 +169,21 @@ auto encode(const outcome &o) -> std::vector<std::byte> {
   if (!encoder.start(*o.header, std::back_inserter(out))) {
     return {};
   }
-  for (const dtan::frame &f : o.frames) {
-    if (!encoder.put(f, std::back_inserter(out))) {
-      return {};
+
+  dtan::frame frame{};
+
+  for (const dtan::event &e : o.events) {
+    if (std::holds_alternative<dtan::clear>(e)) {
+      frame.clear = true;
+    } else if (const auto *run = std::get_if<dtan::block_run>(&e)) {
+      frame.block_layer.push_back(*run);
+    } else if (const auto *run = std::get_if<dtan::text_run>(&e)) {
+      frame.text_layer.push_back(*run);
+    } else {
+      if (!encoder.put(frame, std::back_inserter(out))) {
+        return {};
+      }
+      frame = {};
     }
   }
   (void)encoder.finish(std::back_inserter(out));

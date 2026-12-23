@@ -17,6 +17,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <variant>
 
 namespace {
 
@@ -63,19 +64,19 @@ int report(const dtan::error &error) {
 }
 
 // Feeds the file to the decoder octet by octet, and gives done the result of
-// each octet: the frame that ends at it, if any. Stops when done returns
+// each octet: the event that ends at it, if any. Stops when done returns
 // true, at an error, or at the end of the file.
 template <class Done>
 std::expected<void, dtan::error> feed_until(std::istream &file,
                                             dtan::decoder &decoder, Done done) {
   for (char octet; file.get(octet);) {
-    const auto completed = decoder.feed(static_cast<std::byte>(octet));
+    const auto event = decoder.feed(static_cast<std::byte>(octet));
 
-    if (!completed) {
-      return std::unexpected(completed.error());
+    if (!event) {
+      return std::unexpected(event.error());
     }
 
-    if (done(*completed)) {
+    if (done(*event)) {
       break;
     }
   }
@@ -102,7 +103,7 @@ int main(int argc, char **argv) {
 
   // The header.
   const auto header_read = feed_until(
-      file, decoder, [&](const std::optional<dtan::frame> &) -> bool {
+      file, decoder, [&](const std::optional<dtan::event> &) -> bool {
         return decoder.stream_header().has_value();
       });
 
@@ -111,19 +112,22 @@ int main(int argc, char **argv) {
   }
 
   // The frames, if the file holds the whole header. The decoder has checked
-  // the header and each frame, so the composer accepts them.
+  // the header and each run, so the composer accepts them.
   if (const std::optional<dtan::header> &header = decoder.stream_header()) {
     dtan::composer composer = *dtan::composer::create(*header);
     const auto columns = static_cast<std::size_t>(header->dimensions.x);
 
     const auto frames_read = feed_until(
-        file, decoder, [&](const std::optional<dtan::frame> &frame) -> bool {
-          if (frame) {
-            std::cout << '\n';
-            auto expected = composer.apply(*frame);
+        file, decoder, [&](const std::optional<dtan::event> &event) -> bool {
+          if (event) {
+            auto expected = composer.apply(*event);
             assert(expected);
             (void)expected;
-            print(composer.cells(), columns);
+
+            if (std::holds_alternative<dtan::end_of_frame>(*event)) {
+              std::cout << '\n';
+              print(composer.cells(), columns);
+            }
           }
 
           return false;

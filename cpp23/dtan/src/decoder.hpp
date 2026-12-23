@@ -8,6 +8,7 @@
 
 #include "coordinate_2d.hpp"
 #include "error.hpp"
+#include "event.hpp"
 #include "frame.hpp"
 #include "header.hpp"
 #include "leb128_reader.hpp"
@@ -26,26 +27,27 @@
 
 namespace dtan {
 
-/// Reads a stream fed octet by octet, in order.
+/// Reads a stream fed octet by octet, in order. Holds one run at most, never
+/// a frame.
 class decoder {
 public:
   /// Reads the next octet of the stream. After end-of-stream, ignores it
   /// (STR-2); after an error, gives the error again.
   ///
   /// @param octet the next octet of the stream
-  /// @return the frame that ends at this octet, or nothing if none does, or
+  /// @return the event that ends at this octet, or nothing if none does, or
   /// the error of the stream
-  auto feed(std::byte octet) -> std::expected<std::optional<frame>, error> {
-    std::optional<frame> completed;
+  auto feed(std::byte octet) -> std::expected<std::optional<event>, error> {
+    std::optional<event> ended;
 
-    step(std::to_integer<std::uint8_t>(octet), completed);
+    step(std::to_integer<std::uint8_t>(octet), ended);
     ++offset_;
 
     if (failure_) {
       return std::unexpected(*failure_);
     }
 
-    return completed;
+    return ended;
   }
 
   /// Ends the input.
@@ -108,7 +110,6 @@ private:
   header_field_offset field_offset_{header_field_offset::major};
   detail::leb128_reader leb128_;
   std::uint64_t leb128_offset_ = 0;
-  frame frame_{};
   bool text_ = false; // the run is in the text layer
   coordinate_2d position_{};
   std::uint64_t remaining_ = 0; // octets of the run still to come
@@ -148,7 +149,7 @@ private:
     return done.value;
   }
 
-  auto step(std::uint8_t octet, std::optional<frame> &completed) -> void {
+  auto step(std::uint8_t octet, std::optional<event> &ended) -> void {
 
     switch (state_) {
 
@@ -167,27 +168,27 @@ private:
       return;
 
     case state::frame_start:
-      frame_start(octet, completed);
+      frame_start(octet, ended);
       return;
 
     case state::block_layer:
-      layer(octet, detail::token_end_of_blocks, completed);
+      layer(octet, detail::token_end_of_blocks, ended);
       return;
 
     case state::text_layer:
-      layer(octet, detail::token_end_of_text, completed);
+      layer(octet, detail::token_end_of_text, ended);
       return;
 
     case state::run_x:
     case state::run_y:
     case state::run_count:
       if (const auto value = leb128(octet)) {
-        run_field(*value);
+        run_field(*value, ended);
       }
       return;
 
     case state::run_data:
-      run_data(octet);
+      run_data(octet, ended);
       return;
 
     case state::ended:
@@ -252,8 +253,7 @@ private:
     }
   }
 
-  auto frame_start(std::uint8_t octet, std::optional<frame> &completed)
-      -> void {
+  auto frame_start(std::uint8_t octet, std::optional<event> &ended) -> void {
 
     switch (octet) {
 
@@ -262,15 +262,14 @@ private:
       return;
 
     case detail::token_clear:
-      frame_ = frame{true, {}, {}};
+      ended = clear{};
       state_ = state::block_layer;
       return;
 
     case detail::token_start_of_run:
     case detail::token_end_of_blocks:
-      frame_ = frame{false, {}, {}};
       state_ = state::block_layer;
-      layer(octet, detail::token_end_of_blocks, completed);
+      layer(octet, detail::token_end_of_blocks, ended);
       return;
 
     default:
@@ -280,8 +279,8 @@ private:
   }
 
   // An octet where a run or the end of the layer comes.
-  auto layer(std::uint8_t octet, std::uint8_t end,
-             std::optional<frame> &completed) -> void {
+  auto layer(std::uint8_t octet, std::uint8_t end, std::optional<event> &ended)
+      -> void {
 
     if (octet == detail::token_start_of_run) {
       text_ = state_ == state::text_layer;
@@ -291,13 +290,12 @@ private:
     } else if (state_ == state::block_layer) {
       state_ = state::text_layer;
     } else {
-      completed = std::move(frame_);
-      frame_ = {};
+      ended = end_of_frame{};
       state_ = state::frame_start;
     }
   }
 
-  auto run_field(std::uint64_t value) -> void {
+  auto run_field(std::uint64_t value, std::optional<event> &ended) -> void {
 
     switch (state_) {
 
@@ -324,7 +322,7 @@ private:
       characters_ = 0;
       state_ = state::run_data;
       if (remaining_ == 0) {
-        end_run();
+        end_run(ended);
       }
       return;
 
@@ -334,7 +332,7 @@ private:
     }
   }
 
-  auto run_data(std::uint8_t octet) -> void {
+  auto run_data(std::uint8_t octet, std::optional<event> &ended) -> void {
     const std::uint64_t room = header_->dimensions.x - position_.x;
 
     if (!text_) {
@@ -366,17 +364,17 @@ private:
     }
 
     if (--remaining_ == 0) {
-      end_run();
+      end_run(ended);
     }
   }
 
-  auto end_run() -> void {
+  auto end_run(std::optional<event> &ended) -> void {
     if (text_) {
-      frame_.text_layer.push_back(text_run{position_, std::move(text_data_)});
+      ended = text_run{position_, std::move(text_data_)};
       text_data_.clear();
       state_ = state::text_layer;
     } else {
-      frame_.block_layer.push_back(block_run{position_, std::move(blocks_)});
+      ended = block_run{position_, std::move(blocks_)};
       blocks_.clear();
       state_ = state::block_layer;
     }

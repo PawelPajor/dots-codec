@@ -5,7 +5,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstddef>
 #include <iterator>
+#include <utility>
 #include <vector>
 
 static_assert(dtan::code_name(dtan::code::ok) == "OK");
@@ -37,34 +39,50 @@ auto encode(const std::vector<dtan::frame> &frames) -> std::vector<std::byte> {
   return out;
 }
 
-// Feeds input octet by octet, and gives each frame.
+// An event, and the octets fed when it came.
+using timed_event = std::pair<std::size_t, dtan::event>;
+
+// Feeds input octet by octet, and gives each event.
 auto decode(dtan::decoder &decoder, std::span<const std::byte> input)
-    -> std::expected<std::vector<dtan::frame>, dtan::error> {
-  std::vector<dtan::frame> frames;
+    -> std::expected<std::vector<timed_event>, dtan::error> {
+  std::vector<timed_event> events;
+  std::size_t count = 0;
 
   for (const std::byte octet : input) {
     auto got = decoder.feed(octet);
 
+    ++count;
     if (!got) {
       return std::unexpected(got.error());
     }
+
     if (*got) {
-      frames.push_back(std::move(**got));
+      events.emplace_back(count, std::move(**got));
     }
   }
-  return frames;
+
+  return events;
 }
 
 } // namespace
 
-TEST_CASE("round_trip") {
-  const std::vector<dtan::frame> frames = {hello(), {false, {}, {}}};
-  const std::vector<std::byte> stream = encode(frames);
+TEST_CASE("events_at_their_last_octet") {
+  std::vector<std::byte> stream = encode({hello(), {false, {}, {}}});
+  const std::vector<timed_event> want = {
+      {11, dtan::clear{}}, // after a header of 10 octets
+      {17, dtan::block_run{{0, 0}, {0x39, 0xFF}}},
+      {27, dtan::text_run{{2, 1}, "$0\xE2\x82\xAC"}},
+      {28, dtan::end_of_frame{}},
+      {30, dtan::end_of_frame{}}, // a frame without a clear or runs
+  };
   dtan::decoder decoder;
+
+  stream.push_back(std::byte{0x42}); // after end-of-stream (STR-2)
+
   const auto decoded = decode(decoder, stream);
 
   REQUIRE(decoded.has_value());
-  CHECK(*decoded == frames);
+  CHECK((*decoded == want));
   CHECK(decoder.finish().has_value());
   CHECK(decoder.stream_header() == sample_header);
 }
@@ -77,30 +95,6 @@ TEST_CASE("truncated") {
   CHECK(decode(decoder, stream).has_value());
   CHECK(decoder.finish() ==
         std::unexpected(dtan::error{dtan::code::truncated, stream.size()}));
-}
-
-TEST_CASE("frame_at_its_last_octet") {
-  const std::size_t one_frame = encode({hello()}).size();
-  std::vector<std::byte> stream = encode({hello(), hello()});
-  const std::size_t two_frames = stream.size();
-  std::vector<std::size_t> ends; // octets fed when each frame came
-  std::size_t count = 0;
-  dtan::decoder decoder;
-
-  stream.push_back(std::byte{0x42}); // after end-of-stream (STR-2)
-  for (const std::byte octet : stream) {
-    const auto got = decoder.feed(octet);
-
-    ++count;
-    REQUIRE(got.has_value());
-    if (*got) {
-      CHECK(**got == hello());
-      ends.push_back(count);
-    }
-  }
-  // Each size counts end-of-stream, one octet.
-  CHECK(ends == std::vector<std::size_t>{one_frame - 1, two_frames - 1});
-  CHECK(decoder.finish().has_value());
 }
 
 TEST_CASE("too_large") {
@@ -160,20 +154,23 @@ TEST_CASE("composer") {
   dtan::composer &composer = *created;
   const auto at = [&]() -> dtan::cell { return composer.cells()[3]; };
 
-  CHECK(
-      composer.apply({false, {{{3, 0}, {0xFF}}}, {{{3, 0}, "A"}}}).has_value());
+  CHECK(composer.apply(dtan::block_run{{3, 0}, {0xFF}}).has_value());
+  CHECK(composer.apply(dtan::text_run{{3, 0}, "A"}).has_value());
   CHECK(at() == dtan::cell{U'A', 0xFF});
-  CHECK(composer.apply({false, {}, {{{3, 0}, std::string(1, '\0')}}})
-            .has_value());
+  CHECK(composer.apply(dtan::end_of_frame{}).has_value());
+  CHECK(at() == dtan::cell{U'A', 0xFF});
+  CHECK(
+      composer.apply(dtan::text_run{{3, 0}, std::string(1, '\0')}).has_value());
   CHECK(at() == dtan::cell{0, 0xFF});
-  CHECK(composer.apply({true, {}, {}}).has_value());
-  CHECK(at() == dtan::cell{0, 0});
-  // The second text run is refused: the runs before it stay applied.
+  CHECK(!composer.apply(dtan::text_run{{3, 0}, "B\xC0"}).has_value());
   CHECK(!composer
-             .apply(
-                 {false, {{{3, 0}, {0x39}}}, {{{3, 0}, "B"}, {{3, 0}, "\xC0"}}})
+             .apply(dtan::block_run{{3, 0},
+                                    {0x39, 0x39, 0x39, 0x39, 0x39, 0x39, 0x39,
+                                     0x39, 0x39, 0x39, 0x39, 0x39, 0x39, 0x39}})
              .has_value());
-  CHECK(at() == dtan::cell{U'B', 0x39});
+  CHECK(at() == dtan::cell{0, 0xFF}); // a refused run changes nothing
+  CHECK(composer.apply(dtan::clear{}).has_value());
+  CHECK(at() == dtan::cell{0, 0});
   CHECK(dtan::composer::create({{0, 3, 0}, {1ULL << 32, 1ULL << 32}, 0}) ==
         std::unexpected(dtan::error{dtan::code::too_large, 0}));
 }
