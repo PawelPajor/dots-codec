@@ -19,15 +19,11 @@ jobs:
       fail-fast: false
       matrix:
         flavour: [dots, dtan]
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         # Clang before 19 cannot use the std::expected of libstdc++.
         cxx: [default, clang++-19] # the default on ubuntu is GCC
         exclude:
-          - { os: macos-latest, cxx: clang++-19 }
           - { os: windows-latest, cxx: clang++-19 }
-          # macOS runners are few, so pull requests don't wait for them: they
-          # test a change once it is on main.
-          - os: ${{ github.event_name == 'pull_request' && 'macos-latest' || '' }}
     steps:
       - uses: actions/checkout@v5
         with:

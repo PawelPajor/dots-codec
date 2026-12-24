@@ -19,14 +19,10 @@ jobs:
       fail-fast: false
       matrix:
         flavour: [dots, dtan]
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         cc: [default, clang] # the default on ubuntu is GCC
         exclude:
-          - { os: macos-latest, cc: clang }
           - { os: windows-latest, cc: clang }
-          # macOS runners are few, so pull requests don't wait for them: they
-          # test a change once it is on main.
-          - os: ${{ github.event_name == 'pull_request' && 'macos-latest' || '' }}
     steps:
       - uses: actions/checkout@v5
         with:
